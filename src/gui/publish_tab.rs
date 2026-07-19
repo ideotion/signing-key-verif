@@ -198,26 +198,37 @@ impl PublishTab {
         self.result = None;
         self.error = None;
         self.job = Some(Job::spawn(move |cancel, on_progress| {
-            let sums_path =
-                publish::write_sums_file(&files, algorithm, &dest_dir, cancel, on_progress)
-                    .map_err(|e| e.to_string())?;
+            // anyhow ties this multi-step chain together at the GUI edge
+            // (Section 4): the library's own thiserror types carry the
+            // precise cause, anyhow adds the human-facing "while doing X"
+            // context on top before it reaches the details layer as text.
+            use anyhow::Context;
+            let run = || -> anyhow::Result<PublishOutput> {
+                let sums_path =
+                    publish::write_sums_file(&files, algorithm, &dest_dir, cancel, on_progress)
+                        .context("could not write the checksum list")?;
 
-            let signature_path = if sign {
-                let key_path = private_key_path.ok_or("no private key was chosen")?;
-                let key_bytes = std::fs::read(&key_path).map_err(|e| e.to_string())?;
-                let secret_key = pgpsig::load_secret_key(&key_bytes).map_err(|e| e.to_string())?;
-                Some(
-                    publish::sign_sums_file(&sums_path, &secret_key, &passphrase)
-                        .map_err(|e| e.to_string())?,
-                )
-            } else {
-                None
+                let signature_path = if sign {
+                    let key_path = private_key_path
+                        .ok_or_else(|| anyhow::anyhow!("no private key was chosen"))?;
+                    let key_bytes = std::fs::read(&key_path)
+                        .with_context(|| format!("could not read {}", key_path.display()))?;
+                    let secret_key = pgpsig::load_secret_key(&key_bytes)
+                        .context("could not read the private key")?;
+                    Some(
+                        publish::sign_sums_file(&sums_path, &secret_key, &passphrase)
+                            .context("could not sign the checksum list")?,
+                    )
+                } else {
+                    None
+                };
+
+                Ok(PublishOutput {
+                    sums_path,
+                    signature_path,
+                })
             };
-
-            Ok(PublishOutput {
-                sums_path,
-                signature_path,
-            })
+            run().map_err(|e| format!("{e:#}"))
         }));
     }
 }

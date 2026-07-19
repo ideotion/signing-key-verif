@@ -55,6 +55,21 @@ anything blocked and worked around. Newest entries at the bottom.
   once more tabs exist.
 - **Batch, Compare, Publish, and Settings tabs were built out in Phase 5**;
   the Phase 4 note above about them being stubs no longer applies.
+## Phase 6
+
+- **CI/release workflows are untested — they cannot run until the repo is
+  pushed to GitHub.** `.github/workflows/ci.yml` and `release.yml` are
+  written against current, verified Actions (`actions/checkout@v4`,
+  `dtolnay/rust-toolchain`, `Swatinem/rust-cache@v2`,
+  `actions/upload-artifact@v4`) and mirror the exact local Linux dependency
+  install command that worked on this machine, but the first real signal on
+  whether they work comes from watching the first real run after pushing
+  (see SESSION_REPORT.md's first-five-things list). In particular: the
+  Windows and macOS builds have never actually been compiled anywhere in
+  this session (this machine is Linux-only) — only their macOS/Windows
+  `codesign`/Authenticode *parsing* logic was unit-testable here (see the
+  Phase 3 entries above). If either platform fails to compile in CI, look
+  there first.
 - **Only the Verify tab was screenshotted successfully in Phase 5.** A
   second attempt to click through to the Settings tab, using `xdotool` to
   simulate a click by window ID, captured an unrelated window's content

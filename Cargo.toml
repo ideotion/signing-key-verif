@@ -2,6 +2,9 @@
 name = "easykeyzy"
 version = "0.1.0"
 edition = "2024"
+description = "Drop a file, get one plain sentence: is it intact and authentic?"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/ideotion/EasyKeyzy"
 
 [dependencies]
 anyhow = "1.0.104"

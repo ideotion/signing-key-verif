@@ -366,3 +366,37 @@ the build brief left a decision to the engineer. Newest entries at the bottom.
   risk exposing another session's content; the first (Verify tab, tab bar,
   theme) screenshot from Phase 4 remains the only automated visual
   confirmation. Batch/Compare/Publish/Settings need human visual review.
+
+## Phase 6 — ship kit
+
+- **`anyhow` was actually wired in, not left as dead weight.** Auditing the
+  dependency list against actual usage (`grep -rn anyhow src/`) found it had
+  been added in Phase 0 per Section 4's baseline list but never used
+  anywhere — Section 4 also says "anyhow at the GUI edge," which hadn't been
+  honored. Fixed by having `PublishTab::start_publish`'s multi-step job
+  closure (write sums → read key → sign) build an `anyhow::Result` with
+  `.context(...)` at each step, converted to a plain string only at the very
+  end for the `jobs::Job` channel. This is the one job closure in the GUI
+  that genuinely chains several independently-fallible steps, so it's the
+  one that benefits from anyhow's context-stacking; Verify/Batch/Compare's
+  single-purpose closures were left as plain `.map_err(|e| e.to_string())`,
+  which is simpler and equally clear for one step.
+- **LICENSE is the exact, unmodified text from `gnu.org/licenses/gpl-3.0.txt`**
+  (674 lines), fetched directly rather than reproduced from memory, per
+  Section 8's explicit instruction.
+- **`Cargo.toml` gained `description`/`license`/`repository` fields.** Not
+  explicitly required by the brief, but standard practice for a published
+  Rust package and free given the license/repo are now both fixed facts.
+- **Release workflow uploads platform archives as GitHub Actions artifacts**
+  (`actions/upload-artifact`), not as attachments on an auto-created GitHub
+  Release. Section 8 says "uploaded as artifacts," and creating an actual
+  Release automatically would require deciding release-notes content and
+  additional token permissions that are really the human's call once they
+  push a tag — Section 9's human checklist already covers "tag v0.1.0" as a
+  separate, deliberate step.
+- **macOS release builds target both `aarch64-apple-darwin` and
+  `x86_64-apple-darwin` from the same `macos-latest` (Apple Silicon) runner**,
+  cross-compiling the Intel build rather than using a separate Intel runner
+  — Xcode's toolchain on Apple Silicon runners supports both targets
+  natively via `rustup target add`, so no extra runner or cross-linker setup
+  is needed.
