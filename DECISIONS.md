@@ -91,3 +91,45 @@ the build brief left a decision to the engineer. Newest entries at the bottom.
   strings (Section 3.3) and the one-time checksum explainer (Section 6) were
   added in Phase 1. Every tab built in later phases must add its strings to
   this same table — never as inline literals in GUI code.
+
+## Phase 2 — PGP (pgpsig module)
+
+- **rpgp API discovered from its own tests/examples, not the trait
+  definitions alone.** As advised, before writing any code the local registry
+  copy of `pgp-0.20.0` was read directly: `examples/generate_key.rs` for the
+  key-generation builder pattern, `src/composed/{signature,cleartext}.rs` for
+  the `DetachedSignature`/`CleartextSignedMessage` verify APIs, and
+  `src/types/key_traits.rs` for `KeyDetails`/`VerifyingKey`. The Section 7.5
+  keygen-sign-verify smoke test passed on the first attempt as a result — no
+  API guesswork needed correcting.
+- **`rand` version pinned to what `pgp` actually needs.** `cargo add --dev
+  rand` had picked `rand 0.10.2` (latest), but `pgp = "0.20.0"` depends on
+  `rand = "0.8.6"` and its key-generation functions require an `RNG: Rng +
+  CryptoRng` from that exact major version. Since nothing yet used rand 0.10,
+  the dev-dependency was simply re-pinned to `rand = "0.8"` rather than
+  maintaining two coexisting major versions (unlike the `digest` 0.10/0.11
+  split, which was unavoidable because both sides are direct dependencies of
+  crates already in use).
+- **"No matching key" vs "wrong key" are different states, by design, not by
+  omission.** Section 5.3 calls out "no matching public key supplied" as its
+  own amber state, distinct from a plain verification failure. This module
+  encodes that literally: `verify_detached`/`verify_cleartext` take
+  `key: Option<&SignedPublicKey>`. `None` (no key was ever supplied) always
+  produces `SignatureOutcome::NoKeySupplied`. `Some(key)` always attempts
+  verification and reports `Valid`/`Invalid` — including when the supplied
+  key is simply the wrong one (Section 7.5's "wrong key" test case), which is
+  a real verification failure, not a missing-key situation. Matching a
+  signature's issuer key ID against several candidate keys discovered
+  alongside a file (to decide *which* supplied key to try) is left to the
+  orchestration layer built in a later phase — this module only ever checks
+  one signature against one optional key.
+- **Signing/key-generation stays out of this module.** Section 5.3 only asks
+  for verification; Section 5.7 (Publish tab, signing) is separate scope for
+  a later phase. `pgpsig.rs` therefore has no `sign_*` function in its public
+  API — only the test module signs, to build fixtures, exactly as Section 7.5
+  permits ("tests may generate ephemeral keys").
+- **Fingerprint/key-id formatting.** `PublicKeyInfo::fingerprint_grouped` is
+  uppercase hex in groups of four (Section 5.1's "displayed uppercase in
+  groups of four"), built by a small local `group_hex` helper rather than a
+  new dependency — rpgp's own `Fingerprint`/`KeyId` types only provide
+  lowercase, ungrouped hex via their `Display`/`LowerHex` impls.

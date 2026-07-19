@@ -4,5 +4,6 @@
 
 pub mod hashing;
 pub mod i18n;
+pub mod pgpsig;
 pub mod sums;
 pub mod verdict;
