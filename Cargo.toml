@@ -4,3 +4,25 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+anyhow = "1.0.104"
+arboard = "3.6.1"
+blake2 = "0.10.6"
+chrono = "0.4.45"
+digest = "0.11.3"
+dirs = "6.0.0"
+eframe = "0.35.0"
+hex = "0.4.3"
+md-5 = "0.11.0"
+open = "5.4.0"
+pgp = "0.20.0"
+rfd = "0.17.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.150"
+sha1 = "0.11.0"
+sha2 = "0.11.0"
+thiserror = "2.0.19"
+walkdir = "2.5.0"
+
+[dev-dependencies]
+rand = "0.10.2"
+tempfile = "3.27.0"

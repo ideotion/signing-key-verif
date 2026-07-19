@@ -1,1 +1,4 @@
 /target
+settings.json
+*.pdb
+.DS_Store
