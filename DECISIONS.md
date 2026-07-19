@@ -150,3 +150,90 @@ the build brief left a decision to the engineer. Newest entries at the bottom.
   entry. Section 4 lists `rand` under dev-dependencies because at the time
   that list was written no runtime signing had been designed yet; Section 5.7
   makes an RNG a real runtime need.
+
+## Phase 3 — discover, compare, publish, codesign, settings, jobs
+
+- **Discovery precedence and overlap.** A `.asc`/`.sig`/`.gpg` file can only
+  ever be classified as one of: a sums-list's signature, a detached signature
+  over the target itself, or a public-key candidate. `discover_siblings`
+  resolves this by classifying sums-list signatures and file signatures
+  first (by exact expected filename), then only parse-probing whatever's
+  left over as a possible key — so a checksum-list's own signature file (e.g.
+  `SHA256SUMS.asc`) is never double-counted as a "key candidate" even though
+  it shares the same extension and fails the key parse-probe naturally
+  anyway. Covered by
+  `discover::tests::a_sig_file_beside_a_sums_list_is_not_also_flagged_as_a_key`.
+  The target file itself is always excluded from its own evidence, even if
+  its own name happens to end in `.asc`/`.sig` (defensive; not expected in
+  practice).
+- **`compare.rs` uses `std::thread::scope`, not `jobs::Job`.** Comparing two
+  files needs exactly two threads racing to completion with results joined
+  at the end — a simpler shape than `Job`'s single-result-with-progress-
+  events model built for one long-running operation. Section 4's job model
+  is for GUI-facing background work (Phase 4+); `compare_files` is a plain
+  synchronous function that happens to parallelize its own hashing
+  internally, and the GUI can still run it inside a `Job` if it wants
+  progress events surfaced.
+- **Collision-safe naming splits on file stem/extension**, so
+  `SHA256SUMS.asc` collides to `SHA256SUMS (2).asc` rather than
+  `SHA256SUMS.asc (2)`. Section 5.7 only specifies "a numbered alternative
+  name" without an exact format; this was chosen because it matches what
+  most desktop file managers already do, so it will look familiar rather
+  than surprising.
+- **codesign.rs: macOS/Windows output formats researched, not guessed
+  or recalled from memory**, per Section 2.3's instruction to use the
+  session's internet access for exactly this kind of external-format
+  research. Findings (all attributed to sources, not assumed):
+  - `codesign --verify --deep --strict --verbose=2` writes diagnostics to
+    **stderr**, and uses exit code 1 for *both* "completely unsigned" and
+    "signature invalid/tampered" — Apple does not distinguish these by exit
+    code, only by stderr wording, so `parse_codesign_output` matches on
+    stderr substrings (`"code object is not signed at all"` for unsigned;
+    `"a sealed resource is missing or invalid"` or `"invalid signature (code
+    or signature have been modified)"` for tampered/invalid). These exact
+    strings are corroborated by multiple independent real-world reports, not
+    quoted verbatim from an Apple document — Apple's own docs describe the
+    behavior, not the literal wording, so this is flagged as needing human
+    confirmation on a real Mac (see TODO.md).
+  - `Get-AuthenticodeSignature`'s `.Status` is the `SignatureStatus` .NET
+    enum, confirmed from Microsoft Learn's own reference page: `Valid`,
+    `UnknownError`, `NotSigned`, `HashMismatch`, `NotTrusted`,
+    `NotSupportedFileFormat`, `Incompatible`. `parse_authenticode_json` maps
+    all seven explicitly (`Valid`→Verified, `NotSigned`→NotSigned,
+    `HashMismatch`/`NotTrusted`→Invalid,
+    `NotSupportedFileFormat`/`Incompatible`→Unavailable, `UnknownError` and
+    anything else unrecognized→Invalid/Unavailable as appropriate) rather
+    than leaving any status silently unhandled.
+  - Both adapters' *parsing* functions (`parse_codesign_output`,
+    `parse_authenticode_json`) are pure and unit-tested against fixture
+    strings built from this research (Section 5.4's explicit instruction),
+    since the subprocess-calling wrapper functions around them cannot
+    actually be exercised on this Linux machine.
+  - The Linux `rpm -K` adapter is the one path actually exercised
+    end-to-end-testable here; its stdout format (`"... digests signatures
+    OK"` / `"... digests SIGNATURES NOT OK"`) was already known/verifiable
+    without external research since `rpm` itself is a Linux tool.
+- **Windows locale detection is a known gap, not silently skipped.**
+  `settings::detect_system_language` only reads Unix locale environment
+  variables (`LC_ALL`, `LC_MESSAGES`, `LANG`, `LANGUAGE`), which are
+  typically unset on Windows, so Windows always starts in English on first
+  run regardless of the user's actual system language. This compiles and
+  runs harmlessly everywhere (no `cfg`-gated code, per Section 2.8) but is a
+  real functional gap logged in TODO.md — the user can still switch languages
+  manually in Settings, so nothing is broken, just not auto-detected.
+- **Recent-key-paths cap.** `Settings::remember_key_path` caps the list at
+  10 entries (`MAX_RECENT_KEY_PATHS`). Section 5.1 doesn't specify a limit;
+  10 was chosen as a small, obviously-reasonable bound so the list stays a
+  quick-pick shortlist rather than growing forever.
+- **Real-world fixtures (Section 7.3): Ubuntu 24.04.2's `SHA256SUMS` +
+  `SHA256SUMS.gpg` + signing key**, fetched from `releases.ubuntu.com` and
+  `keyserver.ubuntu.com` respectively and committed under
+  `tests/fixtures/ubuntu-24.04.2/` (see that directory's `ORIGIN.md` for
+  exact URLs and the local `gpg --verify` confirmation performed before
+  committing). The signing key was re-exported with `gpg --export-options
+  export-minimal` to drop 102 unrelated third-party certifications, shrinking
+  it from 65 KB to under 2 KB while still verifying identically — keeping
+  fixtures small per Section 7.3's "small text files and keys only." The new
+  integration test `tests/real_world_fixtures.rs` confirms rpgp actually
+  verifies this real, independently-issued signature end to end, which is a
+  meaningfully stronger check than any fixture EasyKeyzy generates itself.

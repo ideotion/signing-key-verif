@@ -8,7 +8,8 @@
 //! variants: both `en()` and `fr()` are exhaustive matches, so the compiler
 //! itself rejects a key added to one language and not the other.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Lang {
     En,
     Fr,
