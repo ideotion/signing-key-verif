@@ -82,12 +82,28 @@ pub enum CardOutcome {
 }
 
 /// One evidence card's result, with a human label and an optional disclosure
-/// note (e.g. "matched case-insensitively") for the details layer.
+/// note for the details layer. A key rather than a string, so the GUI (the
+/// only place that owns a [`crate::i18n::Lang`]) is what turns it into
+/// actual words — this library never embeds English prose meant for
+/// display (Section 7.8).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CardResult {
     pub label: String,
     pub outcome: CardOutcome,
-    pub note: Option<String>,
+    pub note: Option<CardNote>,
+}
+
+/// A short, deliberate disclosure about how a card's result was reached —
+/// distinct from [`CardOutcome::Error`]'s raw messages, which are
+/// details-expander-only debug text per Section 4's error-handling rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardNote {
+    /// [`sums::MatchKind::CaseInsensitiveFallback`] fired: the list names the
+    /// file with different capitalization.
+    CaseInsensitiveMatch,
+    /// A checksum-list signature verified, and the list's own entry for the
+    /// target matched — the two-hop chain from Section 5.3 shape 2/3.
+    SignatureCoversChecksumList,
 }
 
 /// Runs every selected evidence item against `target` and against `keys`
@@ -376,7 +392,7 @@ pub fn run(
         record_checksum_outcome(&checksum_outcome, &mut verdict);
 
         let note = if match_kind == MatchKind::CaseInsensitiveFallback {
-            Some("this list names the file with different capitalization".to_string())
+            Some(CardNote::CaseInsensitiveMatch)
         } else {
             None
         };
@@ -395,13 +411,14 @@ pub fn run(
                 &mut verdict,
             );
             cards.push(CardResult {
-                label: format!("{label} signature"),
+                // Same filename as the checksum card above: the GUI tells
+                // the two apart by outcome variant (checksum vs signature)
+                // and prefixes its own translated label, rather than this
+                // library baking English words into the identifier.
+                label: label.clone(),
                 outcome: card_outcome,
                 note: if is_valid && checksum_matched {
-                    Some(
-                        "the signature covers this checksum list, which covers your file"
-                            .to_string(),
-                    )
+                    Some(CardNote::SignatureCoversChecksumList)
                 } else {
                     None
                 },

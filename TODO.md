@@ -44,8 +44,16 @@ anything blocked and worked around. Newest entries at the bottom.
   first-run-default gap, not a broken feature — but proper Windows locale
   detection (e.g. via `GetUserDefaultUILanguage`) should be added once this
   is being tested on a real Windows machine.
-- **GUI visuals cannot be inspected from this session beyond a best-effort
-  smoke run** (Section 2.7) — real human verification of layout, theming,
-  and the Verify/Batch/Compare/Publish/Settings tabs happens once a human
-  runs the built binary. Not yet applicable since the GUI (Phase 4) has not
-  been built as of this entry; will be expanded when it is.
+- **GUI visuals: human verification still needed beyond the Phase 4
+  screenshot.** A best-effort screenshot (Section 2.7) confirmed the tab bar,
+  dark theme, and Verify tab drop zone render correctly on Linux. Still
+  needed from a human: actually dropping files and exercising the full
+  Verify flow (evidence cards, progress bar, cancel, verdict banner colors),
+  and everything on macOS/Windows. A human should also try resizing the
+  window below the stated minimum (640x420) and confirm nothing clips
+  badly, and check keyboard navigation (Tab order, Ctrl+O, Esc-cancels-job)
+  once more tabs exist.
+- **Batch, Compare, Publish, and Settings tabs are placeholder stubs as of
+  Phase 4** ("This tab isn't built yet."), per the phase plan — Phase 5
+  builds them out. Not a bug, just not done yet at this point in the
+  session.

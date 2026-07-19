@@ -262,3 +262,61 @@ the build brief left a decision to the engineer. Newest entries at the bottom.
   integration test `tests/real_world_fixtures.rs` confirms rpgp actually
   verifies this real, independently-issued signature end to end, which is a
   meaningfully stronger check than any fixture EasyKeyzy generates itself.
+
+## Phase 4 — GUI shell + Verify tab
+
+- **eframe 0.35 re-verified before writing any GUI code, per review
+  feedback.** Beyond the `App::ui()` change already found in Phase 0,
+  reading `egui-0.35.0`'s own source surfaced a second real API change:
+  `SidePanel`/`TopBottomPanel` no longer exist as separate types — they were
+  unified into a single `egui::Panel` with `Panel::top(id)` /
+  `Panel::left(id)` etc. constructors, and both `Panel::show` and
+  `CentralPanel::show` now take `&mut Ui` directly (their old
+  `show_inside(ctx, ...)` is a deprecated alias for the same `show(ui, ...)`
+  method). Writing `egui::TopBottomPanel::top(...).show_inside(ctx, ...)`
+  from memory would not have compiled. Also confirmed from source rather
+  than assumed: `RawInput.dropped_files` (accessed via
+  `ctx.input(|i| i.raw.dropped_files.clone())`), `egui::ThemePreference`
+  (`Dark`/`Light`/`System`, matching `settings::Theme` one-to-one), and
+  `egui::IconData`'s plain `{ rgba, width, height }` shape.
+- **Evidence orchestration stayed in `verify.rs`; the Verify tab is a thin
+  renderer.** Exactly per the plan from before this phase: `VerifyTab`
+  builds a `Vec<verify::EvidenceItem>` from ticked discovered evidence plus
+  manual entries, hands it to `verify::run` inside a `jobs::Job` (so hashing
+  never blocks the UI thread), and renders whatever comes back. No
+  chain/verdict logic was duplicated in GUI code.
+- **`verify::CardResult::note` changed from a raw `String` to a `CardNote`
+  enum** while wiring up the Verify tab, because the original design (found
+  while writing this phase, not before) baked untranslated English prose
+  directly into library output — a real violation of Section 7.8 caught by
+  actually trying to render it. The two notes that existed
+  (case-insensitive-match disclosure, signature-covers-list disclosure) are
+  now keys; the GUI maps them to `i18n::t`. `CardOutcome::Error`'s raw
+  messages were deliberately left as plain (untranslated) `String`s — Section
+  4 explicitly carves out the details expander as the one place raw
+  debug/error text is allowed to appear verbatim, and error cards only ever
+  render inside that per-evidence-card expandable row, never the one-sentence
+  verdict banner.
+- **Signing keys are passed into the verify `Job` as paths, not parsed
+  `SignedPublicKey` values**, and re-loaded from disk on the worker thread.
+  This sidesteps needing to confirm rpgp's composed types are `Send` (they
+  likely are, but there was no reason to depend on it) and keeps `Job<P, T>`
+  usage simple: `T` here is just card results and plain data, never an rpgp
+  type.
+- **Job progress type is `hashing::Progress` directly** — `verify::run`'s
+  `on_progress` callback is passed straight through to `jobs::Job::spawn`'s
+  progress channel, so the Verify tab's progress bar reads real per-chunk
+  hashing progress, not a synthetic percentage.
+- **Best-effort visual smoke test (Section 2.7).** With `DISPLAY=:0`
+  available, the built binary was launched and screenshotted (via `xwd`,
+  hand-parsed since no PNG-capable screenshot tool was installed, cropped
+  with PIL). The capture confirms: all five tabs render in the top bar, the
+  dark theme applied automatically (system theme detection working through
+  `egui::ThemePreference::System`), and the Verify tab's drop zone renders
+  centered with the exact Section 5.1 prompt text. A second capture attempt
+  by X window ID returned a stale/reused window ID after the backgrounded
+  process was reaped when its parent shell command completed — not a bug in
+  the app, just an artifact of how the background launch was reaped in this
+  session; the first capture is the one that matters and it looks correct.
+  This is enrichment only, not a substitute for the test suite, per Section
+  2.7.
