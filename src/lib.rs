@@ -13,3 +13,4 @@ pub mod publish;
 pub mod settings;
 pub mod sums;
 pub mod verdict;
+pub mod verify;

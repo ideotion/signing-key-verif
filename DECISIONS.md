@@ -225,6 +225,31 @@ the build brief left a decision to the engineer. Newest entries at the bottom.
   10 entries (`MAX_RECENT_KEY_PATHS`). Section 5.1 doesn't specify a limit;
   10 was chosen as a small, obviously-reasonable bound so the list stays a
   quick-pick shortlist rather than growing forever.
+- **Evidence orchestration (`verify.rs`) is library code, not GUI code.**
+  `verdict::Evidence`'s booleans and `pgpsig`'s per-signature results were
+  both designed in earlier phases with a note that "the orchestration layer"
+  — deciding which cards chain into which, and turning that into the
+  booleans — would come later. Rather than let that logic land inside the
+  Verify tab's `ui()` function in Phase 4 (untestable there, since the GUI
+  can only be compile-checked and best-effort smoke-run from this session),
+  it was pulled forward into `src/verify.rs`: a pure `run(target, items,
+  keys, cancel, on_progress) -> (Vec<CardResult>, verdict::Evidence)`
+  function with its own test suite covering the real chain semantics —
+  valid-signature-over-a-list only counts as covering the file when that
+  list's entry for the target *also* matches; a checksum mismatch is red
+  even next to an otherwise-valid signature; checksum evidence is evaluated
+  independently of signature status per Section 3.2 ("integrity is not
+  authenticity"), so a matching checksum next to a signature with no key
+  still resolves to amber via the checksum, not silently dropped. Phase 4's
+  Verify tab should call this function and render its output, not
+  reimplement any of this branching.
+- **Target hashing is batched by need, not by evidence count.** `verify::run`
+  first parses/verifies every checksum-list item (small text files) to learn
+  which algorithms their matched entries require, unions that with whatever
+  per-file/manual checksums ask for, and only then hashes the target once via
+  `hash_file_multi` with the complete algorithm set — so a large dropped file
+  is still only streamed once even when, say, a SHA-256 sums list, a
+  standalone `.sha512` file, and a pasted checksum are all ticked at once.
 - **Real-world fixtures (Section 7.3): Ubuntu 24.04.2's `SHA256SUMS` +
   `SHA256SUMS.gpg` + signing key**, fetched from `releases.ubuntu.com` and
   `keyserver.ubuntu.com` respectively and committed under
