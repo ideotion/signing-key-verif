@@ -1,20 +1,29 @@
-//! OpenPGP signature verification (Section 5.3): detached signatures over
-//! arbitrary content — either a target file directly, or a checksum list —
-//! and cleartext-signed checksum lists. No signing, no key generation, no
-//! keyservers: this module only ever reads what the user already has.
+//! OpenPGP operations: signature verification (Section 5.3) for the Verify
+//! tab — detached signatures over arbitrary content (a target file directly,
+//! or a checksum list) and cleartext-signed checksum lists — plus detached
+//! signing (Section 5.7) for the Publish tab. No key generation, no
+//! keyservers: EasyKeyzy only ever reads keys the user already has.
 
 use chrono::{DateTime, Utc};
-use pgp::composed::{CleartextSignedMessage, Deserializable, DetachedSignature, SignedPublicKey};
-use pgp::types::KeyDetails;
+use pgp::composed::{
+    ArmorOptions, CleartextSignedMessage, Deserializable, DetachedSignature, SignedPublicKey,
+    SignedSecretKey,
+};
+use pgp::crypto::hash::HashAlgorithm;
+use pgp::types::{KeyDetails, Password};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PgpError {
     #[error("could not read the public key: {0}")]
     KeyParse(String),
+    #[error("could not read the private key: {0}")]
+    SecretKeyParse(String),
     #[error("could not read the signature: {0}")]
     SignatureParse(String),
     #[error("could not read the cleartext-signed message: {0}")]
     CleartextParse(String),
+    #[error("could not sign with this key: {0}")]
+    Sign(String),
 }
 
 /// Everything about a loaded public key worth showing a user (Section 5.1):
@@ -46,6 +55,34 @@ pub fn public_key_info(key: &SignedPublicKey) -> PublicKeyInfo {
             .filter_map(|u| u.id.clone().try_into_string().ok())
             .collect(),
     }
+}
+
+/// Reads a private key, armored or binary, for signing (Section 5.7).
+pub fn load_secret_key(bytes: &[u8]) -> Result<SignedSecretKey, PgpError> {
+    let (key, _headers) = SignedSecretKey::from_reader_single(bytes)
+        .map_err(|e| PgpError::SecretKeyParse(e.to_string()))?;
+    Ok(key)
+}
+
+/// Produces an armored detached signature over `content` (Section 5.7): the
+/// Publish tab's optional signing step. A wrong passphrase or a key that
+/// cannot sign both surface as [`PgpError::Sign`], so the caller can say so
+/// plainly rather than showing a raw error.
+pub fn sign_detached(
+    secret_key: &SignedSecretKey,
+    passphrase: &str,
+    content: &[u8],
+) -> Result<Vec<u8>, PgpError> {
+    let sig = DetachedSignature::sign_binary_data(
+        rand::thread_rng(),
+        &secret_key.primary_key,
+        &Password::from(passphrase),
+        HashAlgorithm::Sha256,
+        content,
+    )
+    .map_err(|e| PgpError::Sign(e.to_string()))?;
+    sig.to_armored_bytes(ArmorOptions::default())
+        .map_err(|e| PgpError::Sign(e.to_string()))
 }
 
 /// Groups an already-uppercased hex string into 4-character chunks separated
@@ -154,11 +191,7 @@ pub fn verify_cleartext(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pgp::composed::{
-        ArmorOptions, EncryptionCaps, KeyType, SecretKeyParamsBuilder, SignedSecretKey,
-    };
-    use pgp::crypto::hash::HashAlgorithm;
-    use pgp::types::Password;
+    use pgp::composed::{EncryptionCaps, KeyType, SecretKeyParamsBuilder};
 
     /// Generates a small ephemeral signing-only key, entirely in memory, for
     /// tests. EasyKeyzy itself never generates keys (Section 5.3).
@@ -177,17 +210,10 @@ mod tests {
             .expect("key generation succeeds")
     }
 
-    fn sign_detached(secret_key: &SignedSecretKey, data: &[u8]) -> Vec<u8> {
-        let sig = DetachedSignature::sign_binary_data(
-            rand::thread_rng(),
-            &secret_key.primary_key,
-            &Password::empty(),
-            HashAlgorithm::Sha256,
-            data,
-        )
-        .expect("signing succeeds");
-        sig.to_armored_bytes(ArmorOptions::default())
-            .expect("armoring succeeds")
+    /// Test fixtures sign with an empty passphrase via the real
+    /// [`sign_detached`], rather than duplicating its logic.
+    fn sign_fixture(secret_key: &SignedSecretKey, data: &[u8]) -> Vec<u8> {
+        sign_detached(secret_key, "", data).expect("signing succeeds")
     }
 
     // This is the very first test in Phase 2, per Section 7.5: an ephemeral
@@ -203,7 +229,7 @@ mod tests {
         let public_key = SignedPublicKey::from(secret_key.clone());
 
         let data = b"EasyKeyzy Phase 2 smoke test fixture";
-        let sig_bytes = sign_detached(&secret_key, data);
+        let sig_bytes = sign_fixture(&secret_key, data);
 
         let outcome = verify_detached(&sig_bytes, data, Some(&public_key)).unwrap();
         assert!(matches!(outcome, SignatureOutcome::Valid(_)));
@@ -214,7 +240,7 @@ mod tests {
         let secret_key = generate_test_key("Publisher <publisher@example.com>");
         let public_key = SignedPublicKey::from(secret_key.clone());
         let data = b"the exact bytes of a downloaded file";
-        let sig_bytes = sign_detached(&secret_key, data);
+        let sig_bytes = sign_fixture(&secret_key, data);
 
         let outcome = verify_detached(&sig_bytes, data, Some(&public_key)).unwrap();
         match outcome {
@@ -254,7 +280,7 @@ mod tests {
         let secret_key = generate_test_key("Publisher <publisher@example.com>");
         let public_key = SignedPublicKey::from(secret_key.clone());
         let data = b"original content";
-        let sig_bytes = sign_detached(&secret_key, data);
+        let sig_bytes = sign_fixture(&secret_key, data);
 
         let outcome = verify_detached(&sig_bytes, b"tampered content!", Some(&public_key)).unwrap();
         assert!(matches!(outcome, SignatureOutcome::Invalid(_)));
@@ -266,7 +292,7 @@ mod tests {
         let other_key = generate_test_key("Someone Else <other@example.com>");
         let wrong_public_key = SignedPublicKey::from(other_key);
         let data = b"a file only the real publisher signed";
-        let sig_bytes = sign_detached(&signer_key, data);
+        let sig_bytes = sign_fixture(&signer_key, data);
 
         let outcome = verify_detached(&sig_bytes, data, Some(&wrong_public_key)).unwrap();
         assert!(matches!(outcome, SignatureOutcome::Invalid(_)));
@@ -276,7 +302,7 @@ mod tests {
     fn no_key_supplied_is_its_own_state_not_an_error() {
         let secret_key = generate_test_key("Publisher <publisher@example.com>");
         let data = b"a file with a signature but no key on hand";
-        let sig_bytes = sign_detached(&secret_key, data);
+        let sig_bytes = sign_fixture(&secret_key, data);
 
         let outcome = verify_detached(&sig_bytes, data, None).unwrap();
         match outcome {
@@ -290,11 +316,69 @@ mod tests {
         let secret_key = generate_test_key("Publisher <publisher@example.com>");
         let public_key = SignedPublicKey::from(secret_key.clone());
         let data = b"some file content";
-        let sig_bytes = sign_detached(&secret_key, data);
+        let sig_bytes = sign_fixture(&secret_key, data);
         let truncated = &sig_bytes[..sig_bytes.len() / 2];
 
         let result = verify_detached(truncated, data, Some(&public_key));
         assert!(matches!(result, Err(PgpError::SignatureParse(_))));
+    }
+
+    #[test]
+    fn load_secret_key_round_trips_through_bytes() {
+        let secret_key = generate_test_key("Publisher <publisher@example.com>");
+        let bytes = secret_key
+            .to_armored_bytes(ArmorOptions::default())
+            .unwrap();
+
+        let loaded = load_secret_key(&bytes).unwrap();
+        assert_eq!(
+            loaded.primary_key.fingerprint(),
+            secret_key.primary_key.fingerprint()
+        );
+    }
+
+    #[test]
+    fn sign_detached_with_correct_passphrase_verifies() {
+        let mut params = SecretKeyParamsBuilder::default();
+        params
+            .key_type(KeyType::Ed25519Legacy)
+            .can_certify(true)
+            .can_sign(true)
+            .can_encrypt(EncryptionCaps::None)
+            .passphrase(Some("correct horse battery staple".into()))
+            .primary_user_id("Locked Key <locked@example.com>".into());
+        let secret_key = params
+            .build()
+            .unwrap()
+            .generate(rand::thread_rng())
+            .unwrap();
+        let public_key = SignedPublicKey::from(secret_key.clone());
+        let data = b"a file protected by a passphrase-locked signing key";
+
+        let sig_bytes = sign_detached(&secret_key, "correct horse battery staple", data).unwrap();
+        let outcome = verify_detached(&sig_bytes, data, Some(&public_key)).unwrap();
+        assert!(matches!(outcome, SignatureOutcome::Valid(_)));
+    }
+
+    #[test]
+    fn sign_detached_with_wrong_passphrase_fails_plainly() {
+        let mut params = SecretKeyParamsBuilder::default();
+        params
+            .key_type(KeyType::Ed25519Legacy)
+            .can_certify(true)
+            .can_sign(true)
+            .can_encrypt(EncryptionCaps::None)
+            .passphrase(Some("correct horse battery staple".into()))
+            .primary_user_id("Locked Key <locked@example.com>".into());
+        let secret_key = params
+            .build()
+            .unwrap()
+            .generate(rand::thread_rng())
+            .unwrap();
+        let data = b"a file protected by a passphrase-locked signing key";
+
+        let result = sign_detached(&secret_key, "wrong passphrase", data);
+        assert!(matches!(result, Err(PgpError::Sign(_))));
     }
 
     #[test]

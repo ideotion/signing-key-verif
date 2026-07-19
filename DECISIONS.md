@@ -133,3 +133,20 @@ the build brief left a decision to the engineer. Newest entries at the bottom.
   groups of four"), built by a small local `group_hex` helper rather than a
   new dependency — rpgp's own `Fingerprint`/`KeyId` types only provide
   lowercase, ungrouped hex via their `Display`/`LowerHex` impls.
+- **Signing (Section 5.7) added to `pgpsig.rs` in this phase after all,
+  ahead of Phase 3's `publish.rs`.** Publish-tab signing needs
+  `load_secret_key` and `sign_detached`, and it makes more sense for every
+  rpgp interaction to live in one module than to split key/signature logic
+  across `pgpsig.rs` and `publish.rs`. Confirmed via
+  `pgp-0.20.0/src/composed/key/builder.rs`'s own tests that
+  `key_pw: &Password` passed to `sign_binary_data` is exactly the passphrase
+  used to unlock an encrypted secret key at sign time, so a wrong passphrase
+  naturally surfaces as an `Err` from the sign call itself — no separate
+  unlock step was needed.
+- **`rand` promoted from dev-dependency to a real dependency.** Signing at
+  runtime needs a `CryptoRng`, and `rand 0.8` (already present transitively
+  through `pgp`) is the obvious choice — re-pinned as a direct dependency
+  rather than only a dev-dependency, removing the now-redundant duplicate
+  entry. Section 4 lists `rand` under dev-dependencies because at the time
+  that list was written no runtime signing had been designed yet; Section 5.7
+  makes an RNG a real runtime need.
