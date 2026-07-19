@@ -320,3 +320,49 @@ the build brief left a decision to the engineer. Newest entries at the bottom.
   session; the first capture is the one that matters and it looks correct.
   This is enrichment only, not a substitute for the test suite, per Section
   2.7.
+
+## Phase 5 — remaining tabs, complete French, polish
+
+- **Batch, Compare, Publish, and Settings each got their own core-logic
+  module (or reused an existing one) before the GUI was written**, same
+  discipline as Verify: `batch.rs` is new (folder-hash and checksum-file-verify
+  modes, tested with 5 cases including cancellation and garbage-input
+  rejection); Compare and Publish reused the `compare.rs`/`publish.rs` built
+  in Phase 3 unchanged. No new business logic was written inside a tab's
+  `show()` method.
+- **`Algorithm` gained `#[derive(Default)]` with `#[default] Sha256`**,
+  needed so `PublishTab` (which derives `Default` for its whole struct) has
+  a sensible starting algorithm. Implementing `Default` for `Algorithm`
+  directly in the GUI binary would have violated Rust's orphan rules (a
+  foreign trait on a foreign type, from the bin crate's perspective) — this
+  surfaced as a real compile error before being caught, not a hypothetical.
+- **Batch tab's folder mode always hashes with SHA-256**, not a
+  user-selectable algorithm. Section 5.5 doesn't specify a choice for that
+  mode (unlike Publish, which explicitly does), so the simplest sensible
+  default was kept rather than adding an unspecified control.
+- **Compare tab's two progress bars share one `Job`** via a small
+  `CompareProgress::{A, B}` enum wrapping `hashing::Progress`, since
+  `jobs::Job<P, T>` carries one progress type per job and `compare_files`
+  hashes both files on separate threads concurrently. Simpler than running
+  two independent jobs for what is conceptually one operation.
+- **Middle-path truncation (`gui::truncate_middle`/`gui::path_label`),
+  Ctrl+O, and the checksum inline explainer were added as an explicit polish
+  pass**, per Section 6's literal requirements, applied to every path label
+  added across Phase 5's new tabs plus retrofitted onto Settings' file-location
+  display. The checksum explainer (`i18n::Key::ChecksumExplainer`, already
+  defined in Phase 1) is now actually shown once per screen on the Verify and
+  Batch tabs, where "checksum" first appears — it existed in the i18n table
+  since Phase 1 but had never been wired into any UI until now.
+- **Every new key added in this phase has real English and French text**,
+  enforced the same way as Phase 1: `i18n::en()`/`i18n::fr()` are exhaustive
+  matches, so a key without both would not compile. One legitimate
+  exception was added to the i18n completeness test's identical-text check:
+  "Version" is spelled the same in French, so it's explicitly allow-listed
+  in `french_covers_every_key_with_real_translated_text` rather than being a
+  false-positive "looks untranslated" failure.
+- **A second screenshot attempt captured an unrelated window** (see
+  TODO.md) — this session's X display appears shared with other concurrent
+  background jobs. Stopped further automated screenshot attempts rather than
+  risk exposing another session's content; the first (Verify tab, tab bar,
+  theme) screenshot from Phase 4 remains the only automated visual
+  confirmation. Batch/Compare/Publish/Settings need human visual review.

@@ -14,6 +14,29 @@ mod verify_tab;
 
 pub use app::EasyKeyzyApp;
 
+/// Truncates a long path string in the middle, keeping the start and end
+/// (Section 6: "Long paths truncate in the middle, full path on hover").
+/// Callers are expected to pair this with `.on_hover_text(full_path)`.
+pub fn truncate_middle(s: &str, max_chars: usize) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    if chars.len() <= max_chars || max_chars < 5 {
+        return s.to_string();
+    }
+    let keep = max_chars - 1; // reserve one char for the ellipsis
+    let head = keep / 2 + keep % 2;
+    let tail = keep / 2;
+    let start: String = chars[..head].iter().collect();
+    let end: String = chars[chars.len() - tail..].iter().collect();
+    format!("{start}…{end}")
+}
+
+/// Renders a path as a middle-truncated label with the full path on hover.
+pub fn path_label(ui: &mut eframe::egui::Ui, path: &std::path::Path) -> eframe::egui::Response {
+    let full = path.display().to_string();
+    let short = truncate_middle(&full, 60);
+    ui.label(short).on_hover_text(full)
+}
+
 /// Draws a simple 64x64 shield-with-checkmark procedurally (Section 4): no
 /// image assets, no extra crates. Neutral placeholder branding — final
 /// branding arrives later.

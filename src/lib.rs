@@ -2,6 +2,7 @@
 //! and everything else that does not touch the GUI. See the module docs for
 //! each area of functionality.
 
+pub mod batch;
 pub mod codesign;
 pub mod compare;
 pub mod discover;

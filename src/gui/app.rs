@@ -63,6 +63,10 @@ fn apply_theme(ctx: &egui::Context, theme: Theme) {
 impl eframe::App for EasyKeyzyApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let lang = self.settings.language;
+        // Cheap and idempotent: keeps egui in sync whenever the Settings tab
+        // changes the theme, without that tab needing to know about the
+        // egui::Context API itself.
+        apply_theme(ui.ctx(), self.settings.theme);
 
         egui::Panel::top("tab_bar").show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -88,7 +92,10 @@ impl eframe::App for EasyKeyzyApp {
             Tab::Batch => self.batch.show(ui, lang),
             Tab::Compare => self.compare.show(ui, lang),
             Tab::Publish => self.publish.show(ui, lang),
-            Tab::Settings => self.settings_tab.show(ui, lang, &mut self.settings),
+            Tab::Settings => {
+                self.settings_tab
+                    .show(ui, lang, &mut self.settings, &self.settings_path)
+            }
         });
     }
 

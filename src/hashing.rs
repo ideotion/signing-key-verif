@@ -22,10 +22,11 @@ use digest::Digest as _;
 pub const CHUNK_SIZE: usize = 4 * 1024 * 1024;
 
 /// A checksum algorithm EasyKeyzy can compute or verify.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Algorithm {
     Md5,
     Sha1,
+    #[default]
     Sha256,
     Sha512,
     Blake2b512,

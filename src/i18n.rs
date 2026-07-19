@@ -73,6 +73,59 @@ pub enum Key {
 
     ComingInALaterPhase,
     DetailsLabel,
+
+    // Batch tab (Section 5.5)
+    BatchChooseFolderButton,
+    BatchChooseChecksumFileButton,
+    BatchRecurseToggle,
+    BatchRunButton,
+    BatchColumnFile,
+    BatchColumnAlgorithm,
+    BatchColumnStatus,
+    BatchEmptyState,
+    BatchComputedWord,
+    BatchVerifiedWord,
+    BatchFailedWord,
+    BatchMissingWord,
+
+    // Compare tab (Section 5.6)
+    CompareDropSlotA,
+    CompareDropSlotB,
+    CompareButton,
+    CompareResultIdentical,
+    CompareResultDifferent,
+    CompareResultDifferentSizes,
+    CompareExplainer,
+
+    // Publish tab (Section 5.7)
+    PublishChooseFilesButton,
+    PublishChooseFolderButton,
+    PublishAlgorithmLabel,
+    PublishChooseDestButton,
+    PublishGenerateButton,
+    PublishSignToggle,
+    PublishChoosePrivateKeyButton,
+    PublishPassphraseLabel,
+    PublishRecapTitle,
+    PublishSumsLabelPrefix,
+    PublishRecapHint,
+    PublishEmptyState,
+
+    // Settings tab (Section 5.8)
+    SettingsLanguageLabel,
+    SettingsThemeLabel,
+    SettingsThemeSystem,
+    SettingsThemeLight,
+    SettingsThemeDark,
+    SettingsRememberKeysToggle,
+    SettingsClearNowButton,
+    SettingsFileLocationLabel,
+    SettingsAboutTitle,
+    SettingsAboutMission,
+    SettingsAboutGpl,
+    SettingsAboutTransparency,
+    SettingsAboutRepoLink,
+    SettingsVersionLabel,
 }
 
 impl Key {
@@ -120,6 +173,51 @@ impl Key {
         Key::KeyFingerprintLabel,
         Key::ComingInALaterPhase,
         Key::DetailsLabel,
+        Key::BatchChooseFolderButton,
+        Key::BatchChooseChecksumFileButton,
+        Key::BatchRecurseToggle,
+        Key::BatchRunButton,
+        Key::BatchColumnFile,
+        Key::BatchColumnAlgorithm,
+        Key::BatchColumnStatus,
+        Key::BatchEmptyState,
+        Key::BatchComputedWord,
+        Key::BatchVerifiedWord,
+        Key::BatchFailedWord,
+        Key::BatchMissingWord,
+        Key::CompareDropSlotA,
+        Key::CompareDropSlotB,
+        Key::CompareButton,
+        Key::CompareResultIdentical,
+        Key::CompareResultDifferent,
+        Key::CompareResultDifferentSizes,
+        Key::CompareExplainer,
+        Key::PublishChooseFilesButton,
+        Key::PublishChooseFolderButton,
+        Key::PublishAlgorithmLabel,
+        Key::PublishChooseDestButton,
+        Key::PublishGenerateButton,
+        Key::PublishSignToggle,
+        Key::PublishChoosePrivateKeyButton,
+        Key::PublishPassphraseLabel,
+        Key::PublishRecapTitle,
+        Key::PublishSumsLabelPrefix,
+        Key::PublishRecapHint,
+        Key::PublishEmptyState,
+        Key::SettingsLanguageLabel,
+        Key::SettingsThemeLabel,
+        Key::SettingsThemeSystem,
+        Key::SettingsThemeLight,
+        Key::SettingsThemeDark,
+        Key::SettingsRememberKeysToggle,
+        Key::SettingsClearNowButton,
+        Key::SettingsFileLocationLabel,
+        Key::SettingsAboutTitle,
+        Key::SettingsAboutMission,
+        Key::SettingsAboutGpl,
+        Key::SettingsAboutTransparency,
+        Key::SettingsAboutRepoLink,
+        Key::SettingsVersionLabel,
     ];
 }
 
@@ -199,6 +297,63 @@ fn en(key: Key) -> &'static str {
 
         Key::ComingInALaterPhase => "This tab isn't built yet.",
         Key::DetailsLabel => "Details",
+
+        Key::BatchChooseFolderButton => "Choose a folder…",
+        Key::BatchChooseChecksumFileButton => "Choose a checksum file…",
+        Key::BatchRecurseToggle => "Include subfolders",
+        Key::BatchRunButton => "Start",
+        Key::BatchColumnFile => "File",
+        Key::BatchColumnAlgorithm => "Algorithm",
+        Key::BatchColumnStatus => "Status",
+        Key::BatchEmptyState => "Choose a folder to hash, or a checksum file to verify.",
+        Key::BatchComputedWord => "hashed",
+        Key::BatchVerifiedWord => "verified",
+        Key::BatchFailedWord => "failed",
+        Key::BatchMissingWord => "missing",
+
+        Key::CompareDropSlotA => "Drop the first file here",
+        Key::CompareDropSlotB => "Drop the second file here",
+        Key::CompareButton => "Compare",
+        Key::CompareResultIdentical => "These files are identical.",
+        Key::CompareResultDifferent => "These files are different.",
+        Key::CompareResultDifferentSizes => {
+            "These files have different sizes, so they cannot be identical."
+        }
+        Key::CompareExplainer => "Identical means every byte of both files matches exactly.",
+
+        Key::PublishChooseFilesButton => "Choose files…",
+        Key::PublishChooseFolderButton => "Choose a folder…",
+        Key::PublishAlgorithmLabel => "Algorithm",
+        Key::PublishChooseDestButton => "Choose where to save…",
+        Key::PublishGenerateButton => "Generate",
+        Key::PublishSignToggle => "Sign this list",
+        Key::PublishChoosePrivateKeyButton => "Choose a private key…",
+        Key::PublishPassphraseLabel => "Passphrase",
+        Key::PublishRecapTitle => "Done",
+        Key::PublishSumsLabelPrefix => "Checksum list: ",
+        Key::PublishRecapHint => {
+            "Put these files next to the download, and share the public key through a separate channel."
+        }
+        Key::PublishEmptyState => "Choose files or a folder to publish checksums for.",
+
+        Key::SettingsLanguageLabel => "Language",
+        Key::SettingsThemeLabel => "Theme",
+        Key::SettingsThemeSystem => "System",
+        Key::SettingsThemeLight => "Light",
+        Key::SettingsThemeDark => "Dark",
+        Key::SettingsRememberKeysToggle => "Remember recently used key paths",
+        Key::SettingsClearNowButton => "Clear now",
+        Key::SettingsFileLocationLabel => "Settings file location",
+        Key::SettingsAboutTitle => "About",
+        Key::SettingsAboutMission => {
+            "EasyKeyzy makes verifying downloaded software effortless: drop a file, and it finds the evidence sitting next to it — checksum files, signatures — checks everything, and answers in one plain sentence whether the file is intact and authentic."
+        }
+        Key::SettingsAboutGpl => "Licensed under the GNU General Public License v3.",
+        Key::SettingsAboutTransparency => {
+            "EasyKeyzy never writes outside its settings file, never reads anything it was not handed, and never touches the network."
+        }
+        Key::SettingsAboutRepoLink => "View source on GitHub",
+        Key::SettingsVersionLabel => "Version",
     }
 }
 
@@ -272,6 +427,69 @@ fn fr(key: Key) -> &'static str {
 
         Key::ComingInALaterPhase => "Cet onglet n'est pas encore construit.",
         Key::DetailsLabel => "Détails",
+
+        Key::BatchChooseFolderButton => "Choisir un dossier…",
+        Key::BatchChooseChecksumFileButton => "Choisir un fichier de sommes de contrôle…",
+        Key::BatchRecurseToggle => "Inclure les sous-dossiers",
+        Key::BatchRunButton => "Démarrer",
+        Key::BatchColumnFile => "Fichier",
+        Key::BatchColumnAlgorithm => "Algorithme",
+        Key::BatchColumnStatus => "État",
+        Key::BatchEmptyState => {
+            "Choisissez un dossier à calculer, ou un fichier de sommes de contrôle à vérifier."
+        }
+        Key::BatchComputedWord => "calculés",
+        Key::BatchVerifiedWord => "vérifiés",
+        Key::BatchFailedWord => "échoués",
+        Key::BatchMissingWord => "manquants",
+
+        Key::CompareDropSlotA => "Déposez le premier fichier ici",
+        Key::CompareDropSlotB => "Déposez le second fichier ici",
+        Key::CompareButton => "Comparer",
+        Key::CompareResultIdentical => "Ces fichiers sont identiques.",
+        Key::CompareResultDifferent => "Ces fichiers sont différents.",
+        Key::CompareResultDifferentSizes => {
+            "Ces fichiers ont des tailles différentes : ils ne peuvent pas être identiques."
+        }
+        Key::CompareExplainer => {
+            "Identiques signifie que chaque octet des deux fichiers correspond exactement."
+        }
+
+        Key::PublishChooseFilesButton => "Choisir des fichiers…",
+        Key::PublishChooseFolderButton => "Choisir un dossier…",
+        Key::PublishAlgorithmLabel => "Algorithme",
+        Key::PublishChooseDestButton => "Choisir où enregistrer…",
+        Key::PublishGenerateButton => "Générer",
+        Key::PublishSignToggle => "Signer cette liste",
+        Key::PublishChoosePrivateKeyButton => "Choisir une clé privée…",
+        Key::PublishPassphraseLabel => "Phrase de passe",
+        Key::PublishRecapTitle => "Terminé",
+        Key::PublishSumsLabelPrefix => "Liste de sommes de contrôle : ",
+        Key::PublishRecapHint => {
+            "Placez ces fichiers à côté du téléchargement, et partagez la clé publique par un canal séparé."
+        }
+        Key::PublishEmptyState => {
+            "Choisissez des fichiers ou un dossier pour lesquels publier des sommes de contrôle."
+        }
+
+        Key::SettingsLanguageLabel => "Langue",
+        Key::SettingsThemeLabel => "Thème",
+        Key::SettingsThemeSystem => "Système",
+        Key::SettingsThemeLight => "Clair",
+        Key::SettingsThemeDark => "Sombre",
+        Key::SettingsRememberKeysToggle => "Mémoriser les chemins de clés récemment utilisées",
+        Key::SettingsClearNowButton => "Effacer maintenant",
+        Key::SettingsFileLocationLabel => "Emplacement du fichier de réglages",
+        Key::SettingsAboutTitle => "À propos",
+        Key::SettingsAboutMission => {
+            "EasyKeyzy simplifie la vérification des logiciels téléchargés : déposez un fichier, et l'application trouve les preuves qui l'accompagnent — fichiers de somme de contrôle, signatures — vérifie tout, et répond en une phrase simple si le fichier est intact et authentique."
+        }
+        Key::SettingsAboutGpl => "Distribué sous licence GNU General Public License v3.",
+        Key::SettingsAboutTransparency => {
+            "EasyKeyzy n'écrit jamais en dehors de son fichier de réglages, ne lit jamais rien qui ne lui a pas été confié, et ne touche jamais au réseau."
+        }
+        Key::SettingsAboutRepoLink => "Voir le code source sur GitHub",
+        Key::SettingsVersionLabel => "Version",
     }
 }
 
@@ -281,15 +499,22 @@ mod tests {
 
     #[test]
     fn french_covers_every_key_with_real_translated_text() {
+        // A handful of words are legitimately spelled the same in both
+        // languages (loanwords, proper nouns) — identical text there is
+        // correct, not a sign of a missed translation.
+        const IDENTICAL_IN_BOTH_LANGUAGES: &[Key] = &[Key::SettingsVersionLabel];
+
         for &key in Key::ALL {
             let english = t(Lang::En, key);
             let french = t(Lang::Fr, key);
             assert!(!english.is_empty(), "{key:?} has empty English text");
             assert!(!french.is_empty(), "{key:?} has empty French text");
-            assert_ne!(
-                english, french,
-                "{key:?} has identical English and French text — looks untranslated"
-            );
+            if !IDENTICAL_IN_BOTH_LANGUAGES.contains(&key) {
+                assert_ne!(
+                    english, french,
+                    "{key:?} has identical English and French text — looks untranslated"
+                );
+            }
         }
     }
 }

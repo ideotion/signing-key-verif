@@ -46,6 +46,12 @@ impl VerifyTab {
         self.poll_job(ui);
         self.handle_drop(ui);
 
+        // Ctrl+O chooses a file (Section 6), same as clicking the drop zone.
+        let ctrl_o = ui.input(|i| i.key_pressed(egui::Key::O) && i.modifiers.command);
+        if ctrl_o && self.job.is_none() {
+            self.open_file_dialog();
+        }
+
         if self.target.is_none() {
             self.show_drop_zone(ui, lang);
             return;
@@ -266,6 +272,9 @@ impl VerifyTab {
     }
 
     fn show_manual_controls(&mut self, ui: &mut egui::Ui, lang: Lang) {
+        // One-time inline explanation of "checksum" on first contact per
+        // screen (Section 6).
+        ui.label(i18n::t(lang, Key::ChecksumExplainer));
         ui.horizontal(|ui| {
             ui.label(i18n::t(lang, Key::PasteChecksumLabel));
             ui.text_edit_singleline(&mut self.manual_checksum);

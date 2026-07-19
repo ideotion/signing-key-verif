@@ -53,7 +53,14 @@ anything blocked and worked around. Newest entries at the bottom.
   window below the stated minimum (640x420) and confirm nothing clips
   badly, and check keyboard navigation (Tab order, Ctrl+O, Esc-cancels-job)
   once more tabs exist.
-- **Batch, Compare, Publish, and Settings tabs are placeholder stubs as of
-  Phase 4** ("This tab isn't built yet."), per the phase plan — Phase 5
-  builds them out. Not a bug, just not done yet at this point in the
-  session.
+- **Batch, Compare, Publish, and Settings tabs were built out in Phase 5**;
+  the Phase 4 note above about them being stubs no longer applies.
+- **Only the Verify tab was screenshotted successfully in Phase 5.** A
+  second attempt to click through to the Settings tab, using `xdotool` to
+  simulate a click by window ID, captured an unrelated window's content
+  instead of EasyKeyzy — this session's X display appears to be shared with
+  other concurrent background jobs, and window IDs got reassigned
+  unpredictably. No further automated screenshots were attempted, to avoid
+  risking capture of another session's content. A human should visually
+  verify Batch, Compare, Publish, and Settings directly; only Verify and the
+  tab bar/theme are confirmed via screenshot (Section 2.7).
