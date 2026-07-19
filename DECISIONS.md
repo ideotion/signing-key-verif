@@ -34,3 +34,60 @@ the build brief left a decision to the engineer. Newest entries at the bottom.
   panic/error output before being killed, which is as much confirmation as is
   available without a human watching the screen. This is enrichment only,
   never a substitute for the library test suite.
+
+## Phase 1 — core engine (hashing, sums, verdict, i18n)
+
+- **`digest` trait version split.** `blake2 = "0.10.6"` (the latest release on
+  crates.io) has not yet migrated to `digest` 0.11, while `sha1`, `sha2`, and
+  `md-5` at their latest versions already have. Both incompatible generations
+  of the `Digest` trait therefore exist in the dependency graph. Resolved by
+  importing both anonymously (`use digest::Digest as _; use blake2::Digest as
+  _;`) in `hashing.rs` — method calls resolve unambiguously because each
+  concrete hasher type implements only one of them. No workaround crate or
+  version pin was needed.
+- **Test vectors verified independently, not from memory.** Known-hash test
+  vectors for MD5/SHA-1/SHA-256/SHA-512/BLAKE2b-512 were generated with GNU
+  coreutils (`md5sum`, `sha1sum`, `sha256sum`, `sha512sum`, `b2sum`) and
+  cross-checked with Python's `hashlib`, rather than typed from memory. This
+  caught a real transcription mistake on the first attempt (SHA-1("abc") was
+  mistyped one hex digit short) before it could hide in the test suite as a
+  false "known-good" value.
+- **Hash auto-detection is a pure length lookup.** `Algorithm::candidates_for_hex_len`
+  implements Section 4's rule exactly: 32→MD5, 40→SHA-1, 64→SHA-256, and the
+  ambiguous 128→[SHA-512, BLAKE2b-512]. `hash_file_multi` computes every
+  candidate for a given digest length in one read pass so a multi-gigabyte
+  file is only streamed once even when the algorithm is ambiguous.
+- **Checksum-file matching fallback.** Per Section 5.2, `SumsFile::find`
+  tries an exact basename match first and only falls back to a
+  case-insensitive match if no exact match exists, returning which kind of
+  match was used (`MatchKind`) so the GUI (built in a later phase) can
+  disclose to the user when the looser match fired, rather than silently
+  treating it as equivalent to an exact match.
+- **Unrecognized checksum-file tags/lines are skipped, not rejected.** Both
+  the BSD-tag parser and the GNU-line parser silently skip a line that
+  doesn't match their shape; the whole file is only rejected as
+  "not a checksum list" (`SumsParseError::NotASumsFile`) if *no* line in it
+  parsed at all. This matches Section 5.2's instruction to accept checksum
+  files tolerantly while still cleanly rejecting files that only "merely
+  resemble" one.
+- **Verdict priority order.** When more than one `Evidence` condition is true
+  at once, `Evidence::reason()` resolves them in a fixed priority:
+  checksum mismatch → invalid signature → signature covers file (green) →
+  checksum-only (amber) → signature-without-key (amber) → nothing checked
+  (neutral). This guarantees Section 3.3's "red always wins" rule, and gives
+  a single deterministic detail sentence to show even when multiple things
+  were checked. Choosing "checksum-only" over "signature-without-key" when
+  both amber conditions hold was a judgment call: a confirmed-matching
+  checksum is a more concrete, actionable fact for a non-technical user than
+  "there's a signature we can't check," so it is surfaced first.
+- **i18n exhaustiveness enforced by the compiler.** `i18n::en()` and
+  `i18n::fr()` are both exhaustive `match` statements over the same `Key`
+  enum, so a `Key` variant added without a translation in both languages is a
+  compile error, not just a test failure. The Section 7.8 "French covers
+  every English key" test still exists (`i18n::tests::french_covers_every_key_with_real_translated_text`)
+  as a second line of defense and to catch an accidentally-identical
+  (untranslated-in-practice) string.
+- **i18n scaffold scope.** Per the phase plan, only the verdict-banner
+  strings (Section 3.3) and the one-time checksum explainer (Section 6) were
+  added in Phase 1. Every tab built in later phases must add its strings to
+  this same table — never as inline literals in GUI code.
