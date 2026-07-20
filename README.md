@@ -59,7 +59,7 @@ and run it.
 ## Getting it
 
 Grab the executable for your operating system from the
-[Releases](https://github.com/ideotion/EasyKeyzy/releases) page. There's
+[Releases](https://github.com/ideotion/Easy-Keyzy/releases) page. There's
 nothing to install: just run it. It's fully portable — it keeps its
 settings in a file next to itself when it can, so you can carry it on a USB
 drive if you like.
@@ -98,8 +98,8 @@ sudo apt-get install build-essential pkg-config git curl \
 for the same libraries.) Then:
 
 ```sh
-git clone https://github.com/ideotion/EasyKeyzy.git
-cd EasyKeyzy
+git clone https://github.com/ideotion/Easy-Keyzy.git
+cd Easy-Keyzy
 cargo build --release
 ```
 

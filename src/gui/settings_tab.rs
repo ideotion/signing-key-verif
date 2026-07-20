@@ -86,7 +86,7 @@ impl SettingsTab {
         ui.label(i18n::t(lang, Key::SettingsAboutGpl));
         ui.label(i18n::t(lang, Key::SettingsAboutTransparency));
         if ui.link(i18n::t(lang, Key::SettingsAboutRepoLink)).clicked() {
-            let _ = open::that("https://github.com/ideotion/EasyKeyzy");
+            let _ = open::that("https://github.com/ideotion/Easy-Keyzy");
         }
     }
 }

@@ -208,9 +208,20 @@ cargo clippy --all-targets -- -D warnings
 
 ## The first five things to check after pushing to GitHub
 
-1. **Create the repository** `ideotion/EasyKeyzy` on GitHub (this session
-   never created a remote or pushed anything — see Session Rule 2 and
-   Phase 7's instructions). Push this branch to it.
+1. **Done, by explicit request.** Session Rule 2 and Phase 7's instructions
+   said not to create a remote or push autonomously, and this session
+   didn't — until Ideotion explicitly asked, after the rest of this report
+   was already written, to push to `github.com/ideotion/Easy-Keyzy`. That
+   repository already existed (created via GitHub's UI, with its own
+   one-commit "Initial commit" containing just a LICENSE, byte-identical to
+   this project's own). Rather than force-pushing over it, the two
+   histories were merged (`--allow-unrelated-histories`) so that commit
+   stays in the log, and the merge was pushed to `main` as a fast-forward —
+   no force-push needed. One real bug turned up doing this: `Cargo.toml`,
+   `README.md`, and the Settings tab's About-screen GitHub link all still
+   said `ideotion/EasyKeyzy` (no hyphen) — the name assumed throughout the
+   build brief and this report — when the actual repository Ideotion created
+   is `Easy-Keyzy` (hyphenated). Fixed in all four places before pushing.
 2. **Watch the CI workflow's first run.** It's untested beyond local
    validation of the YAML and the exact commands it runs (which were all
    run locally on this machine already). The Windows and macOS legs in

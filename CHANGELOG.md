@@ -47,4 +47,4 @@ authentic — and says so in one plain sentence.
   Its only file-system write is its own settings file, stored next to the
   executable when possible.
 
-[0.1.0]: https://github.com/ideotion/EasyKeyzy/releases/tag/v0.1.0
+[0.1.0]: https://github.com/ideotion/Easy-Keyzy/releases/tag/v0.1.0
