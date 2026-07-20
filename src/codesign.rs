@@ -143,17 +143,23 @@ fn combine_macos_results(
 /// get a macOS signer name from, since `check_macos` never runs `codesign`
 /// with `-dv` to print its own `Authority=` line.
 fn parse_spctl_output(combined: &str) -> Option<SpctlAssessment> {
-    if combined.contains("accepted") {
+    // spctl's verdict line is `<path>: accepted` / `<path>: rejected` — the
+    // path itself sits right before the colon, so a bare `contains("accepted")`
+    // would false-match a path like `.../accepted-builds/Sketchy.app:
+    // rejected`. Anchor on the colon-prefixed verdict token instead, and
+    // check "rejected" first so any ambiguous or multi-line output fails
+    // closed (Section 2.1: the cautious option under ambiguity).
+    if combined.contains(": rejected") {
+        return Some(SpctlAssessment::Rejected);
+    }
+    if combined.contains(": accepted") {
         let signer = combined
             .lines()
             .find_map(|line| line.trim().strip_prefix("origin="))
             .map(|s| s.trim().to_string());
-        Some(SpctlAssessment::Accepted { signer })
-    } else if combined.contains("rejected") {
-        Some(SpctlAssessment::Rejected)
-    } else {
-        None
+        return Some(SpctlAssessment::Accepted { signer });
     }
+    None
 }
 
 /// Pure parsing of `codesign`'s output, so this can be unit-tested with
@@ -406,8 +412,8 @@ mod tests {
     #[test]
     fn combine_macos_results_keeps_codesign_verified_when_spctl_accepts() {
         let codesign_result = CodesignResult::Verified { signer: None };
-        let combined = "accepted\nsource=Notarized Developer ID\norigin=Developer ID \
-                         Application: Acme Inc. (TEAMID123)\n";
+        let combined = "/Applications/Acme.app: accepted\nsource=Notarized Developer ID\n\
+                         origin=Developer ID Application: Acme Inc. (TEAMID123)\n";
         let result = combine_macos_results(codesign_result, Some(combined));
         assert_eq!(
             result,
@@ -420,7 +426,7 @@ mod tests {
     #[test]
     fn combine_macos_results_downgrades_to_invalid_when_spctl_rejects() {
         let codesign_result = CodesignResult::Verified { signer: None };
-        let combined = "rejected\nsource=Unnotarized Developer ID\n";
+        let combined = "/Applications/Acme.app: rejected\nsource=Unnotarized Developer ID\n";
         let result = combine_macos_results(codesign_result, Some(combined));
         match result {
             CodesignResult::Invalid { reason } => {
@@ -428,6 +434,18 @@ mod tests {
             }
             other => panic!("expected Invalid, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn spctl_verdict_is_not_confused_by_the_word_accepted_appearing_in_the_path() {
+        // A path containing the substring "accepted" (e.g. a folder the
+        // user named "accepted-builds") must not make a genuinely rejected
+        // app read as accepted — the verdict token is colon-prefixed, the
+        // path text before it is not part of the verdict.
+        let combined = "/Users/x/Downloads/accepted-builds/Sketchy.app: rejected\n\
+                         source=no usable signature\n";
+        let result = parse_spctl_output(combined);
+        assert_eq!(result, Some(SpctlAssessment::Rejected));
     }
 
     #[test]

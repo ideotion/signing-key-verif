@@ -69,9 +69,22 @@ only, but this repository's branches are `master` and the session's worktree
 branch — the push-CI trigger would have silently never fired. Now listens
 for `[main, master]`.
 
+A third, more subtle bug turned up in the same pass, in the brand-new
+`spctl` parser itself: it matched the bare substring `"accepted"`/
+`"rejected"` anywhere in spctl's output, but spctl's real verdict line is
+`<path>: accepted`/`<path>: rejected` — so a rejected app sitting in, say,
+`~/Downloads/accepted-builds/Sketchy.app` would have had its path text
+"accepted" mistaken for the verdict, reporting a false "Verified" for
+something macOS actually rejected. Every existing fixture used a clean path
+without either word in it, so this was invisible to the tests until checked
+specifically for it. Fixed by anchoring on the colon-prefixed verdict token
+(`": accepted"` / `": rejected"`) and checking "rejected" first so any
+future ambiguous output fails closed; a fixture with the verdict word
+embedded in the path now locks this in.
+
 ## Testing
 
-**134 automated tests, all passing:** 130 unit tests across every library
+**135 automated tests, all passing:** 131 unit tests across every library
 module, plus 4 integration tests in `tests/real_world_fixtures.rs` that
 verify a genuinely published Ubuntu release's `SHA256SUMS` file against its
 real detached signature and the real publisher's key (see

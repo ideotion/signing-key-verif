@@ -495,3 +495,22 @@ above, since they were genuine gaps, not just polish.
   to `branches: [main, master]`, which covers this repository as it exists
   today regardless of which name the human's eventual GitHub push ends up
   using, without requiring them to rename anything first.
+- **`parse_spctl_output`'s first version matched a bare substring, which a
+  crafted (or just unluckily-named) file path could fool.** spctl's real
+  verdict line is `<path>: accepted` / `<path>: rejected` — the path text
+  sits before the colon in the very same string being matched. The initial
+  implementation checked `combined.contains("accepted")` /
+  `.contains("rejected")` with no anchor, so a rejected `.app` sitting in a
+  directory literally named e.g. `accepted-builds` would have had that
+  substring mistaken for the verdict and reported `Verified` — a false
+  positive for something the OS actually rejected. All of that function's
+  own fixtures used clean, word-free paths, so this passed every test until
+  specifically checked for. Fixed by anchoring on the colon-prefixed verdict
+  token (`": accepted"` / `": rejected"`, matching the exact format quoted
+  in every real transcript this module's research turned up) and checking
+  `": rejected"` before `": accepted"`, so any future output this parser
+  doesn't cleanly recognize fails closed rather than open (Section 2.1's
+  "pick the cautious option" applied to parsing, not just to product
+  decisions). A regression fixture
+  (`spctl_verdict_is_not_confused_by_the_word_accepted_appearing_in_the_path`)
+  locks this in.
