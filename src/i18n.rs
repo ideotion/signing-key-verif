@@ -74,6 +74,15 @@ pub enum Key {
     ComingInALaterPhase,
     DetailsLabel,
 
+    // Native code signing (Section 5.4) — a separate, additive signal shown
+    // beside the checksum/signature evidence, never blended into the
+    // Green/Amber/Red/Neutral verdict (Section 3.2).
+    NativeSignatureLabel,
+    NativeSignatureVerified,
+    NativeSignatureNotSigned,
+    NativeSignatureInvalid,
+    NativeSignatureUnavailable,
+
     // Batch tab (Section 5.5)
     BatchChooseFolderButton,
     BatchChooseChecksumFileButton,
@@ -173,6 +182,11 @@ impl Key {
         Key::KeyFingerprintLabel,
         Key::ComingInALaterPhase,
         Key::DetailsLabel,
+        Key::NativeSignatureLabel,
+        Key::NativeSignatureVerified,
+        Key::NativeSignatureNotSigned,
+        Key::NativeSignatureInvalid,
+        Key::NativeSignatureUnavailable,
         Key::BatchChooseFolderButton,
         Key::BatchChooseChecksumFileButton,
         Key::BatchRecurseToggle,
@@ -297,6 +311,12 @@ fn en(key: Key) -> &'static str {
 
         Key::ComingInALaterPhase => "This tab isn't built yet.",
         Key::DetailsLabel => "Details",
+
+        Key::NativeSignatureLabel => "Native code signature",
+        Key::NativeSignatureVerified => "Verified by the operating system",
+        Key::NativeSignatureNotSigned => "Not signed",
+        Key::NativeSignatureInvalid => "The operating system could not verify this signature",
+        Key::NativeSignatureUnavailable => "Not available for this file on this platform",
 
         Key::BatchChooseFolderButton => "Choose a folder…",
         Key::BatchChooseChecksumFileButton => "Choose a checksum file…",
@@ -427,6 +447,14 @@ fn fr(key: Key) -> &'static str {
 
         Key::ComingInALaterPhase => "Cet onglet n'est pas encore construit.",
         Key::DetailsLabel => "Détails",
+
+        Key::NativeSignatureLabel => "Signature de code natif",
+        Key::NativeSignatureVerified => "Vérifiée par le système d'exploitation",
+        Key::NativeSignatureNotSigned => "Non signé",
+        Key::NativeSignatureInvalid => {
+            "Le système d'exploitation n'a pas pu vérifier cette signature"
+        }
+        Key::NativeSignatureUnavailable => "Non disponible pour ce fichier sur cette plateforme",
 
         Key::BatchChooseFolderButton => "Choisir un dossier…",
         Key::BatchChooseChecksumFileButton => "Choisir un fichier de sommes de contrôle…",

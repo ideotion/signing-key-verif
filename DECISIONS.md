@@ -400,3 +400,98 @@ the build brief left a decision to the engineer. Newest entries at the bottom.
   — Xcode's toolchain on Apple Silicon runners supports both targets
   natively via `rustup target add`, so no extra runner or cross-linker setup
   is needed.
+
+## Post-Phase-7 correction — before reporting the session complete
+
+A final self-review, done before actually telling Ideotion the build was
+finished, caught two real problems that the Phase 7 close missed. Both are
+fixed now; recorded here rather than quietly folded into the phase sections
+above, since they were genuine gaps, not just polish.
+
+- **`codesign.rs` was fully built and unit-tested but never actually called
+  by the app.** `check_signature` had zero callers outside its own test
+  module — not from `verify.rs`, not from any GUI tab. A user running
+  EasyKeyzy would never see any native-signature information, no matter what
+  file they dropped. This is a real Section 11 gap ("every Section-5 feature
+  implemented" cannot stretch to cover a function only tests can reach), not
+  a cosmetic one. A sweep of every library module's usage from `src/gui/` and
+  `src/main.rs` confirmed `codesign` was the only orphan — `sums`, for
+  comparison, also has no direct GUI caller, but that's correct layering
+  (`verify.rs`/`batch.rs` call it internally on the GUI's behalf).
+  Fixed by wiring `codesign::check_signature` into the Verify tab as its own
+  small, separately-labeled card (`show_native_signature_card`), shown right
+  under the filename header:
+  - It runs automatically the moment a target file is set — not gated by
+    the tick-boxes or the Verify button, since (unlike checksums/signatures)
+    it isn't "evidence" the user selects: it inspects the dropped file
+    itself, not a sibling file, so there's nothing to tick.
+  - It still runs on its own worker thread via the existing `jobs::Job`
+    model (`Job<(), CodesignResult>`), because spawning `codesign`/`spctl`/
+    `powershell` has real, unpredictable latency (Section 3.4: the UI thread
+    must never block on it), even though it needs no progress reporting.
+  - **It deliberately never touches `verdict.rs` or the Green/Amber/Red/
+    Neutral banner.** Section 3.2 ("integrity is not authenticity, never
+    blur the two") already fences the verdict to checksum+signature
+    evidence; re-reading Section 3.3's exact verdict wording confirmed
+    native code signing is never mentioned there. A third trust mechanism
+    folded into that same fixed vocabulary would blur exactly what Section
+    3.2 forbids blurring, so the native-signature card is visually and
+    architecturally separate, with its own heading, and cannot change the
+    verdict banner's color or text.
+  - Its headline text is always a translated i18n string (`Verified` /
+    `Not signed` / `Could not verify` / `Not available`), never the raw
+    `reason` string `Invalid`/`Unavailable` carry — those are hand-written
+    English sentences baked into the library, which would bypass the i18n
+    layer if shown directly in French mode (the exact class of bug already
+    caught once this session in `verify::CardResult::note`). The raw reason
+    is shown only inside the same "Details" expander every other evidence
+    card already uses for undivided raw output (mirroring how
+    `CardOutcome::Error(String)` is already handled in `show_card`), which
+    keeps the first layer honest and translated without a wider refactor of
+    `CodesignResult` itself.
+  - Whether to show the card at all for the "Unavailable" case (which, on
+    Linux, is nearly every file, since only `.rpm` gets a real check) was
+    an open judgment call: shown, always, in a small subdued group rather
+    than hidden — Section 5.4 itself calls Unavailable "the answer," not a
+    non-answer, and Section 3.4 ("nothing silent") favors saying the honest,
+    boring thing over saying nothing.
+- **`spctl` for `.app` bundles was never implemented, only deferred** — a
+  real Section 5.4 gap (macOS is specified as codesign *and* spctl), and
+  inconsistent with how this session already treated the equally
+  un-runnable-here Windows Authenticode adapter (fixture-tested parser,
+  not just a TODO note). Researched properly rather than guessed (Section
+  2.3): exact command `spctl --assess --type execute --verbose=4 <path>`;
+  exit codes 0 accepted / 3 denied / 2 bad arguments / 4 deprecated
+  operation (from spctl's own man page, via a mirror — corrected an initial
+  assumption that 1 meant denial); exact accept/reject text confirmed
+  against quoted real-world transcripts, since Apple's own docs have no
+  worked spctl examples (Eclectic Light Company, Apple Developer Forums,
+  and GitHub issue threads — all cited in code comments). One important,
+  clearly-flagged gap in the research itself: a *tampered* app's exact
+  `spctl` wording (with Gatekeeper enabled, the normal case) was not found
+  quoted anywhere — only a Gatekeeper-*disabled* transcript was available.
+  This is why `codesign` stays the authoritative tamper detector and `spctl`
+  is only ever consulted after `codesign` already reports `Verified`:
+  `combine_macos_results` returns `NotSigned`/`Invalid` from `codesign`
+  immediately, without running `spctl` at all, and only asks `spctl`'s
+  opinion when `codesign` passed and the path is a `.app` bundle. A
+  `spctl`-rejected `.app` (e.g., signed but not notarized) downgrades the
+  result to `Invalid` with an honest, specific reason mentioning Gatekeeper
+  and notarization — not reused verdict wording, since this is a different
+  mechanism saying a different thing. A pleasant side effect: `spctl`'s
+  `origin=` line is the only place this module can get a real signer name
+  from on macOS at all (`source=` is policy-only, confirmed by research —
+  plain `codesign --verify` never runs with `-dv` and so never printed an
+  `Authority=` line), so `.app` bundles now show a signer name that plain
+  Mach-O binaries still don't; adding a second `codesign -dv` call just to
+  get a name for non-`.app` binaries was judged not worth a third
+  subprocess invocation for this session.
+- **`ci.yml`'s push trigger only listened for `main`.** This repository's
+  branches are `master` (from `cargo init`/the default `git init` on this
+  machine) and the worktree branch this session actually worked on — neither
+  is `main`, so the CI workflow would have silently never run on a push,
+  even though `SESSION_REPORT.md` explicitly tells the human to push and
+  then "watch the CI workflow's first run." Fixed by broadening the trigger
+  to `branches: [main, master]`, which covers this repository as it exists
+  today regardless of which name the human's eventual GitHub push ends up
+  using, without requiring them to rename anything first.

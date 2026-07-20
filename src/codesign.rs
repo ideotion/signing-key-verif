@@ -40,10 +40,14 @@ pub fn check_signature(path: &Path) -> CodesignResult {
 
 // ---------------------------------------------------------------------
 // macOS: `codesign --verify --deep --strict --verbose=2`, plus `spctl
-// --assess` for .app bundles. Diagnostics are printed to stderr; codesign
-// uses exit code 1 for both "unsigned" and "invalid" (Section research:
-// Apple does not distinguish these by exit code), so the stderr text itself
-// has to be matched.
+// --assess --type execute --verbose=4` for .app bundles specifically
+// (Section 5.4). codesign's diagnostics are printed to stderr; it uses exit
+// code 1 for both "unsigned" and "invalid" (Section research: Apple does not
+// distinguish these by exit code), so the stderr text itself has to be
+// matched. spctl's own exit codes (0 accepted / 3 denied / 2 bad arguments /
+// 4 deprecated operation, per its man page) are corroborated but its verdict
+// *text* is matched the same way, since which stream it writes to isn't
+// confirmed by any primary source — see DECISIONS.md.
 // ---------------------------------------------------------------------
 
 fn check_macos(path: &Path) -> CodesignResult {
@@ -60,7 +64,96 @@ fn check_macos(path: &Path) -> CodesignResult {
         }
     };
     let stderr = String::from_utf8_lossy(&output.stderr);
-    parse_codesign_output(output.status.code(), &stderr)
+    let codesign_result = parse_codesign_output(output.status.code(), &stderr);
+
+    if !is_app_bundle(path) || !matches!(codesign_result, CodesignResult::Verified { .. }) {
+        return codesign_result;
+    }
+
+    // Section 5.4: for .app bundles, codesign alone isn't the full picture —
+    // Gatekeeper can still refuse to run an app that is validly signed but
+    // not notarized. `spctl`'s verdict lines' exact stream is unconfirmed by
+    // any primary source (community-corroborated as stderr, but combining
+    // both is the documented-safe choice — see DECISIONS.md).
+    let spctl_combined = Command::new("spctl")
+        .args(["--assess", "--type", "execute", "--verbose=4"])
+        .arg(path)
+        .output()
+        .ok()
+        .map(|o| {
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            )
+        });
+    combine_macos_results(codesign_result, spctl_combined.as_deref())
+}
+
+fn is_app_bundle(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("app"))
+}
+
+/// One `spctl --assess` verdict, before folding it into a [`CodesignResult`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum SpctlAssessment {
+    Accepted { signer: Option<String> },
+    Rejected,
+}
+
+/// Combines `codesign`'s result with `spctl`'s (when one was obtained) for a
+/// `.app` bundle. Pure and unit-tested with fixture strings, so the
+/// combination logic doesn't depend on actually running either tool. Only
+/// called when `codesign` already reports `Verified` on a `.app` bundle —
+/// `NotSigned`/`Invalid` from codesign are authoritative on their own
+/// (a redundant Gatekeeper rejection would add no information).
+fn combine_macos_results(
+    codesign_result: CodesignResult,
+    spctl_combined_output: Option<&str>,
+) -> CodesignResult {
+    let Some(combined) = spctl_combined_output else {
+        // spctl didn't run or couldn't be spawned; codesign's answer stands.
+        return codesign_result;
+    };
+    match parse_spctl_output(combined) {
+        Some(SpctlAssessment::Accepted { signer }) => CodesignResult::Verified { signer },
+        Some(SpctlAssessment::Rejected) => CodesignResult::Invalid {
+            reason: format!(
+                "codesign verified this app's signature, but macOS Gatekeeper would not \
+                 allow it to run — often because it has not been notarized by Apple. \
+                 spctl's output: {}",
+                combined.trim()
+            ),
+        },
+        // spctl produced something neither recognized string matched
+        // (unexpected future output format): don't downgrade a genuine
+        // codesign pass over an unrecognized bonus check.
+        None => codesign_result,
+    }
+}
+
+/// Pure parsing of `spctl --assess`'s combined stdout+stderr text. Real
+/// wording confirmed via web research against quoted real-world transcripts
+/// (Apple's own docs don't include worked `spctl` examples) — see
+/// DECISIONS.md. `source=` is policy-only and never names the signer;
+/// `origin=` (present whenever a signature exists) carries
+/// `<cert type>: <name> (<team id>)` and is the only place this adapter can
+/// get a macOS signer name from, since `check_macos` never runs `codesign`
+/// with `-dv` to print its own `Authority=` line.
+fn parse_spctl_output(combined: &str) -> Option<SpctlAssessment> {
+    if combined.contains("accepted") {
+        let signer = combined
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("origin="))
+            .map(|s| s.trim().to_string());
+        Some(SpctlAssessment::Accepted { signer })
+    } else if combined.contains("rejected") {
+        Some(SpctlAssessment::Rejected)
+    } else {
+        None
+    }
 }
 
 /// Pure parsing of `codesign`'s output, so this can be unit-tested with
@@ -269,6 +362,93 @@ mod tests {
     fn macos_unrecognized_output_is_unavailable_not_a_crash() {
         let result = parse_codesign_output(Some(1), "something codesign has never printed before");
         assert!(matches!(result, CodesignResult::Unavailable { .. }));
+    }
+
+    // --- spctl parsing fixtures ---
+    // Exact wording confirmed via web research against quoted real-world
+    // transcripts (Apple's own docs have no worked spctl examples) — see
+    // DECISIONS.md.
+
+    #[test]
+    fn spctl_notarized_app_is_accepted_with_signer_from_origin_line() {
+        let combined = "/path/My.app: accepted\n\
+                         source=Notarized Developer ID\n\
+                         origin=Developer ID Application: Jeff Johnson (8LT69JF8NZ)\n";
+        let result = parse_spctl_output(combined);
+        assert_eq!(
+            result,
+            Some(SpctlAssessment::Accepted {
+                signer: Some("Developer ID Application: Jeff Johnson (8LT69JF8NZ)".to_string())
+            })
+        );
+    }
+
+    #[test]
+    fn spctl_unnotarized_developer_id_app_is_rejected() {
+        let combined = "/path/My.app: rejected\nsource=Unnotarized Developer ID\n";
+        let result = parse_spctl_output(combined);
+        assert_eq!(result, Some(SpctlAssessment::Rejected));
+    }
+
+    #[test]
+    fn spctl_unsigned_app_is_rejected_with_no_usable_signature() {
+        let combined = "/path/App.app: rejected\nsource=no usable signature\n";
+        let result = parse_spctl_output(combined);
+        assert_eq!(result, Some(SpctlAssessment::Rejected));
+    }
+
+    #[test]
+    fn spctl_unrecognized_output_is_not_matched() {
+        let result = parse_spctl_output("something spctl has never printed before");
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn combine_macos_results_keeps_codesign_verified_when_spctl_accepts() {
+        let codesign_result = CodesignResult::Verified { signer: None };
+        let combined = "accepted\nsource=Notarized Developer ID\norigin=Developer ID \
+                         Application: Acme Inc. (TEAMID123)\n";
+        let result = combine_macos_results(codesign_result, Some(combined));
+        assert_eq!(
+            result,
+            CodesignResult::Verified {
+                signer: Some("Developer ID Application: Acme Inc. (TEAMID123)".to_string())
+            }
+        );
+    }
+
+    #[test]
+    fn combine_macos_results_downgrades_to_invalid_when_spctl_rejects() {
+        let codesign_result = CodesignResult::Verified { signer: None };
+        let combined = "rejected\nsource=Unnotarized Developer ID\n";
+        let result = combine_macos_results(codesign_result, Some(combined));
+        match result {
+            CodesignResult::Invalid { reason } => {
+                assert!(reason.contains("Gatekeeper"));
+            }
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn combine_macos_results_falls_back_to_codesign_when_spctl_did_not_run() {
+        let codesign_result = CodesignResult::Verified { signer: None };
+        let result = combine_macos_results(codesign_result.clone(), None);
+        assert_eq!(result, codesign_result);
+    }
+
+    #[test]
+    fn combine_macos_results_falls_back_to_codesign_when_spctl_output_is_unrecognized() {
+        let codesign_result = CodesignResult::Verified { signer: None };
+        let result = combine_macos_results(codesign_result.clone(), Some("nonsense output"));
+        assert_eq!(result, codesign_result);
+    }
+
+    #[test]
+    fn is_app_bundle_matches_dot_app_case_insensitively() {
+        assert!(is_app_bundle(Path::new("/Applications/Foo.app")));
+        assert!(is_app_bundle(Path::new("/Applications/Foo.APP")));
+        assert!(!is_app_bundle(Path::new("/usr/local/bin/foo")));
     }
 
     // --- Windows parsing fixtures ---

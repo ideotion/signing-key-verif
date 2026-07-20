@@ -11,22 +11,34 @@ anything blocked and worked around. Newest entries at the bottom.
 
 ## Phase 3 — codesign, settings
 
-- **macOS `codesign`/`spctl` adapter (`src/codesign.rs::check_macos`) needs
-  human/CI verification on a real Mac.** The dispatch and subprocess-calling
-  code compiles here, and the *parsing* logic
-  (`parse_codesign_output`) is unit-tested against fixture strings, but those
-  fixtures are based on widely-corroborated real-world reports rather than
-  an Apple document quoting the exact stderr wording verbatim (see
-  DECISIONS.md). To verify: on a Mac, run `codesign --verify --deep --strict
-  --verbose=2` against (a) a validly-signed app, (b) an unsigned binary, and
-  (c) a deliberately-tampered signed app, and confirm the stderr substrings
-  this module matches on (`"code object is not signed at all"`, `"a sealed
-  resource is missing or invalid"`, `"invalid signature (code or signature
-  have been modified)"`) still appear on the macOS version being tested.
-  Also spot-check `.app` bundles trigger the additional `spctl --assess`
-  call once that's wired into the GUI (not yet — `check_macos` currently only
-  calls `codesign`, not `spctl`; wiring `spctl` for `.app` bundles specifically
-  is still open and should happen alongside this verification).
+- **macOS `codesign` + `spctl` adapter (`src/codesign.rs::check_macos`) needs
+  human/CI verification on a real Mac.** (Updated post-Phase-7: `spctl` is
+  now implemented and wired in — see DECISIONS.md's "Post-Phase-7
+  correction" — this entry is no longer about *whether* spctl exists, only
+  about verifying it against a real Mac.) The dispatch and subprocess-calling
+  code compiles here, and the *parsing* logic (`parse_codesign_output`,
+  `parse_spctl_output`, `combine_macos_results`) is unit-tested against
+  fixture strings, but those fixtures are based on widely-corroborated
+  real-world reports rather than an Apple document quoting the exact
+  wording verbatim (see DECISIONS.md). To verify: on a Mac, run
+  1. `codesign --verify --deep --strict --verbose=2` against (a) a
+     validly-signed app, (b) an unsigned binary, and (c) a
+     deliberately-tampered signed app, and confirm the stderr substrings
+     this module matches on (`"code object is not signed at all"`, `"a
+     sealed resource is missing or invalid"`, `"invalid signature (code or
+     signature have been modified)"`) still appear on the macOS version
+     being tested;
+  2. `spctl --assess --type execute --verbose=4` against a notarized `.app`,
+     a signed-but-unnotarized `.app`, and an unsigned `.app`, and confirm the
+     `accepted`/`rejected` wording, the `source=`/`origin=` lines, and exit
+     codes (0/3) still match, and that the signer name extracted from
+     `origin=` looks right in the Verify tab's native-signature card;
+  3. **specifically test a tampered, previously-notarized `.app` with
+     Gatekeeper enabled (the normal, non-disabled state)** — the research
+     behind this module could not find a directly-quoted `spctl` transcript
+     for exactly this case (only a Gatekeeper-*disabled* one), so this is
+     the single least-certain fixture in the whole module and deserves the
+     first real look on a Mac.
 - **Windows `Get-AuthenticodeSignature` adapter
   (`src/codesign.rs::check_windows`) needs human/CI verification on real
   Windows.** The `SignatureStatus` enum values are confirmed from Microsoft's
@@ -79,3 +91,16 @@ anything blocked and worked around. Newest entries at the bottom.
   risking capture of another session's content. A human should visually
   verify Batch, Compare, Publish, and Settings directly; only Verify and the
   tab bar/theme are confirmed via screenshot (Section 2.7).
+
+## Post-Phase-7 (caught in final self-review, fixed same session)
+
+- **The Verify tab's new native-signature card is new UI, never visually
+  confirmed.** It was added after the Phase 5 screenshot, so it has the same
+  "compiles + unit-tested, not visually confirmed" status as the rest of the
+  Verify tab — a human should confirm it appears under the filename header,
+  reads sensibly in both languages, and doesn't crowd the checksum/PGP
+  evidence cards below it.
+- **CI's push trigger was fixed this session** (`branches: [main, master]`,
+  was just `[main]`) — see DECISIONS.md. Still genuinely untested until the
+  human actually pushes; if the workflow doesn't fire at all after pushing,
+  check the actual branch name first.

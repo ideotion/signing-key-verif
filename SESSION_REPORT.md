@@ -39,9 +39,39 @@ interactions (a valid signature over a checksum list only counts as
 checksum mismatch is red even next to an otherwise-valid signature; and so
 on). This is documented in `DECISIONS.md` under "Phase 4."
 
+### A correction made just before reporting this session complete
+
+A final self-review, done deliberately before actually telling Ideotion the
+build was finished, caught two real problems — both fixed in this same
+session, so this report and the code already reflect the fix, but they're
+worth knowing about:
+
+1. **`src/codesign.rs` (Section 5.4's native code-signing module) was fully
+   built and unit-tested, but nothing ever called it.** Not the Verify tab,
+   not any other GUI code — a user running EasyKeyzy would have seen zero
+   native-signature information for any file, ever. It's now wired into the
+   Verify tab as its own small, separately-labeled card that runs
+   automatically per dropped file — deliberately kept out of the checksum/
+   PGP verdict banner, since Section 3.2 fences that four-state verdict to
+   checksum and signature evidence only, and blending in a third mechanism
+   would be exactly the kind of blurring that section forbids. Full
+   reasoning in `DECISIONS.md`'s "Post-Phase-7 correction" section.
+2. **`spctl` for `.app` bundles — specified in Section 5.4 alongside
+   `codesign` — had only ever been deferred, not built.** It's now
+   implemented and fixture-tested the same way the Windows Authenticode
+   adapter already was (parsing logic unit-tested against researched,
+   quoted real-world output; the subprocess-calling wrapper around it still
+   needs a real Mac). See the updated item 1 under "What compiles here but
+   could not be run or verified here," below.
+
+Also fixed: `.github/workflows/ci.yml` was listening for pushes to `main`
+only, but this repository's branches are `master` and the session's worktree
+branch — the push-CI trigger would have silently never fired. Now listens
+for `[main, master]`.
+
 ## Testing
 
-**125 automated tests, all passing:** 121 unit tests across every library
+**134 automated tests, all passing:** 130 unit tests across every library
 module, plus 4 integration tests in `tests/real_world_fixtures.rs` that
 verify a genuinely published Ubuntu release's `SHA256SUMS` file against its
 real detached signature and the real publisher's key (see
@@ -60,20 +90,31 @@ machine, and no direct way to click through the GUI (only a screenshot of
 whatever's on screen at a moment in time). Here's exactly what still needs
 a human, and how:
 
-1. **macOS `codesign`/`spctl` code-signing checks**
+1. **macOS `codesign` + `spctl` code-signing checks**
    (`src/codesign.rs::check_macos`). The dispatch logic and subprocess
    command-building compile and are covered by unit tests, but those tests
-   exercise a pure parsing function against *fixture strings* built from web
-   research (see `DECISIONS.md`, Phase 3), not real `codesign` output — no
-   Mac was available to actually run it.
-   **To verify:** on a Mac, run
-   `codesign --verify --deep --strict --verbose=2 <path>` against a signed
-   app, an unsigned binary, and a deliberately-tampered signed app, and
-   confirm the stderr wording still contains the substrings
-   `parse_codesign_output` matches on (see that function's doc comment).
-   Also: `check_macos` currently only calls `codesign`, not `spctl` — Section
-   5.4 calls for an additional `spctl --assess` check specifically for
-   `.app` bundles, which was not wired in; see "What I'd do next."
+   exercise pure parsing/combination functions (`parse_codesign_output`,
+   `parse_spctl_output`, `combine_macos_results`) against *fixture strings*
+   built from web research (see `DECISIONS.md`'s Phase 3 and "Post-Phase-7
+   correction" sections), not real tool output — no Mac was available to
+   actually run either tool.
+   **To verify:** on a Mac, against (a) a notarized `.app`, (b) a
+   Developer-ID-signed but unnotarized `.app`, (c) an unsigned `.app`, and
+   (d) a `.app` that was validly signed/notarized and then tampered with
+   afterward:
+   - run `codesign --verify --deep --strict --verbose=2 <path>` and confirm
+     the stderr substrings `parse_codesign_output` matches on still appear
+     (see that function's doc comment);
+   - run `spctl --assess --type execute --verbose=4 <path>` and confirm the
+     `accepted`/`rejected` wording, `source=`/`origin=` lines, and exit
+     codes (0 accepted / 3 denied) still match, and that the Verify tab's
+     native-signature card shows a sensible signer name for the accepted
+     cases;
+   - **case (d), the tampered-and-previously-notarized app with Gatekeeper
+     left enabled, is the single least-certain fixture in the module** — the
+     research behind it could not find a directly-quoted `spctl` transcript
+     for this exact case (only a Gatekeeper-*disabled* one was found), so
+     this is the first thing to actually look at on a Mac.
 2. **Windows `Get-AuthenticodeSignature` check**
    (`src/codesign.rs::check_windows`). Same situation: the `SignatureStatus`
    enum values are confirmed from Microsoft's own documentation and all
@@ -87,14 +128,18 @@ a human, and how:
 3. **The GUI on macOS and Windows.** Never built or run on either platform
    this session — only Linux. CI (once pushed) will be the first real signal
    on whether it even compiles there.
-4. **Batch, Compare, Publish, and Settings tabs' visuals.** A screenshot
-   confirmed the Verify tab, tab bar, and dark theme render correctly on
-   Linux (Section 2.7's best-effort check). A second screenshot attempt
-   (trying to click through to Settings) accidentally captured a window
-   belonging to a different, concurrent background session on this
-   machine's shared X display — not a bug in EasyKeyzy, but it meant further
-   automated screenshots were abandoned rather than risk exposing another
-   session's content. **A human should visually check all five tabs.**
+4. **Batch, Compare, Publish, and Settings tabs' visuals, and the Verify
+   tab's native-signature card.** A screenshot confirmed the Verify tab,
+   tab bar, and dark theme render correctly on Linux (Section 2.7's
+   best-effort check), but that screenshot predates the native-signature
+   card added in the post-Phase-7 correction above, so it has never been
+   visually confirmed at all. A second screenshot attempt (trying to click
+   through to Settings) accidentally captured a window belonging to a
+   different, concurrent background session on this machine's shared X
+   display — not a bug in EasyKeyzy, but it meant further automated
+   screenshots were abandoned rather than risk exposing another session's
+   content. **A human should visually check all five tabs, including the
+   new card under the Verify tab's filename header.**
 5. **Windows locale auto-detection.** `settings::detect_system_language`
    only reads Unix locale environment variables, so on first run on Windows
    the app will default to English even if the user's system language is
@@ -166,18 +211,24 @@ cargo clippy --all-targets -- -D warnings
    drop, and the codesign checks behave as expected — none of that was
    possible to confirm from this Linux-only session.
 4. **Visually review the four tabs that were only screenshot-checked on
-   Linux** (Batch, Compare, Publish, Settings) — layout, French text
-   fitting inside labels/buttons, and the dark/light/system theme toggle
-   actually working.
-5. **Decide on `spctl` for `.app` bundles** (see item 1 above under "what
-   could not be verified") and either wire it in or explicitly defer it —
-   right now `check_macos` only calls `codesign`, and Section 5.4 asks for
-   both.
+   Linux** (Batch, Compare, Publish, Settings), plus the Verify tab's
+   native-signature card (added after that screenshot was taken, never
+   visually confirmed at all) — layout, French text fitting inside labels/
+   buttons, and the dark/light/system theme toggle actually working.
+5. **Specifically test a tampered, previously-notarized `.app` on a Mac
+   with Gatekeeper left enabled** (see item 1 above under "what could not
+   be verified") — this is the one `spctl` fixture the research behind this
+   session could not find a directly-quoted real transcript for, so it's
+   the single least-certain piece of the whole codesign module.
 
 ## What I would do next if the session continued
 
-1. Wire `spctl --assess` into `check_macos` for `.app` bundles specifically,
-   as Section 5.4 asks for, with its own fixture-based parser tests.
+1. Extend the `.app`-bundle signer-name extraction (currently sourced from
+   `spctl`'s `origin=` line) to plain macOS binaries too, by additionally
+   running `codesign -dv --verbose=4` and parsing its `Authority=` line —
+   skipped this session to avoid a third subprocess call for what was
+   already a same-session addition; see DECISIONS.md's "Post-Phase-7
+   correction."
 2. Add a `NOTES.md`-adjacent audit for Section 7.8's second half — "a
    documented check that no user-facing string bypasses the [i18n] layer."
    Right now this is upheld by discipline (every new GUI string in Phases

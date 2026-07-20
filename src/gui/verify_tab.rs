@@ -10,6 +10,7 @@ use std::sync::atomic::AtomicBool;
 
 use eframe::egui;
 
+use easykeyzy::codesign::{self, CodesignResult};
 use easykeyzy::hashing::{self, Algorithm, Progress};
 use easykeyzy::i18n::{self, Key, Lang};
 use easykeyzy::jobs::{Job, JobEvent};
@@ -39,11 +40,20 @@ pub struct VerifyTab {
     result: Option<(Vec<verify::CardResult>, easykeyzy::verdict::Evidence)>,
     last_error: Option<String>,
     copy_notice_shown: bool,
+    /// The target file's native OS code signature (Section 5.4) — a separate
+    /// signal from the checksum/PGP evidence above, computed automatically
+    /// (not gated by ticking or the Verify button) since it inspects the
+    /// dropped file directly rather than sibling evidence. Runs on a worker
+    /// thread like everything else long-running (Section 3.4): spawning
+    /// `codesign`/`powershell` has real, unpredictable latency.
+    native_signature_job: Option<Job<(), CodesignResult>>,
+    native_signature: Option<CodesignResult>,
 }
 
 impl VerifyTab {
     pub fn show(&mut self, ui: &mut egui::Ui, lang: Lang) {
         self.poll_job(ui);
+        self.poll_native_signature_job(ui);
         self.handle_drop(ui);
 
         // Ctrl+O chooses a file (Section 6), same as clicking the drop zone.
@@ -58,6 +68,7 @@ impl VerifyTab {
         }
 
         self.show_target_header(ui, lang);
+        self.show_native_signature_card(ui, lang);
         ui.separator();
         self.show_evidence_cards(ui, lang);
         ui.separator();
@@ -117,6 +128,35 @@ impl VerifyTab {
         }
     }
 
+    fn poll_native_signature_job(&mut self, ui: &mut egui::Ui) {
+        let Some(job) = &self.native_signature_job else {
+            return;
+        };
+        let mut finished = false;
+        while let Ok(event) = job.events.try_recv() {
+            match event {
+                JobEvent::Progress(()) => {}
+                JobEvent::Done(result) => {
+                    self.native_signature = Some(result);
+                    finished = true;
+                }
+                JobEvent::Failed(_) => {
+                    // The check itself couldn't run at all (vanishingly rare
+                    // — spawning the subprocess failed before it could even
+                    // produce an Unavailable result). Silently leaving
+                    // native_signature at None omits the card entirely,
+                    // which is honest: nothing meaningful was learned.
+                    finished = true;
+                }
+            }
+        }
+        if finished {
+            self.native_signature_job = None;
+        } else {
+            ui.ctx().request_repaint();
+        }
+    }
+
     fn handle_drop(&mut self, ui: &mut egui::Ui) {
         if self.job.is_some() {
             return;
@@ -141,13 +181,18 @@ impl VerifyTab {
             .filter(|e| matches!(e.kind, discover::EvidenceKind::PublicKeyCandidate))
             .map(|e| e.path.clone())
             .collect();
-        self.target = Some(path);
+        self.target = Some(path.clone());
         self.result = None;
         self.last_error = None;
         self.manual_checksum.clear();
         self.manual_signature_path = None;
         self.manual_key_path = None;
         self.copy_notice_shown = false;
+
+        self.native_signature = None;
+        self.native_signature_job = Some(Job::spawn(move |_cancel, _progress| {
+            Ok(codesign::check_signature(&path))
+        }));
     }
 
     fn show_drop_zone(&mut self, ui: &mut egui::Ui, lang: Lang) {
@@ -202,6 +247,46 @@ impl VerifyTab {
 
     fn reset(&mut self) {
         *self = VerifyTab::default();
+    }
+
+    /// Section 5.4's native code-signing check, rendered as its own small,
+    /// separately-labeled card — never folded into the checksum/PGP verdict
+    /// above (Section 3.2: integrity and authenticity must never blur, and
+    /// this is a third, distinct trust mechanism). The raw diagnostic
+    /// `reason` behind Invalid/Unavailable is untranslated tool output, so —
+    /// same as `CardOutcome::Error` elsewhere in this file — only the
+    /// translated headline is first-layer; the reason itself lives behind
+    /// "Details" (Section 3.1: layered honesty).
+    fn show_native_signature_card(&self, ui: &mut egui::Ui, lang: Lang) {
+        let Some(result) = &self.native_signature else {
+            return;
+        };
+        ui.group(|ui| {
+            ui.strong(i18n::t(lang, Key::NativeSignatureLabel));
+            let headline = match result {
+                CodesignResult::Verified {
+                    signer: Some(signer),
+                } => {
+                    format!("{}: {signer}", i18n::t(lang, Key::NativeSignatureVerified))
+                }
+                CodesignResult::Verified { signer: None } => {
+                    i18n::t(lang, Key::NativeSignatureVerified).to_string()
+                }
+                CodesignResult::NotSigned => {
+                    i18n::t(lang, Key::NativeSignatureNotSigned).to_string()
+                }
+                CodesignResult::Invalid { .. } => {
+                    i18n::t(lang, Key::NativeSignatureInvalid).to_string()
+                }
+                CodesignResult::Unavailable { .. } => {
+                    i18n::t(lang, Key::NativeSignatureUnavailable).to_string()
+                }
+            };
+            ui.label(headline);
+            ui.collapsing(i18n::t(lang, Key::DetailsLabel), |ui| {
+                ui.monospace(format!("{result:#?}"));
+            });
+        });
     }
 
     fn show_evidence_cards(&mut self, ui: &mut egui::Ui, lang: Lang) {
