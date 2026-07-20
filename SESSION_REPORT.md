@@ -236,15 +236,17 @@ cargo clippy --all-targets -- -D warnings
    said `ideotion/EasyKeyzy` (no hyphen) — the name assumed throughout the
    build brief and this report — when the actual repository Ideotion created
    is `Easy-Keyzy` (hyphenated). Fixed in all four places before pushing.
-2. **Done.** The first CI run (on the merge commit) failed on
-   `windows-latest` only — see item 3 under "what compiles here but could
-   not be run or verified here," above, for the real bug that turned up
-   (a missing `.gitattributes`, now added) and why `ubuntu-latest` and
-   `macos-latest` succeeding on the first try is good, real news. **Confirm
-   the next push's CI run is green on all three platforms** — that's the
-   one thing this item still leaves open, since the `.gitattributes` fix
-   was pushed at the very end of this session and its own CI run may not
-   have finished before this report was last updated.
+2. **Done — and confirmed fully green.** The first CI run (on the merge
+   commit) failed on `windows-latest` only — see item 3 under "what compiles
+   here but could not be run or verified here," above, for the real bug that
+   turned up (a missing `.gitattributes`) and why `ubuntu-latest` and
+   `macos-latest` succeeding on the first try was already good, real news.
+   The very next run, on the commit that added `.gitattributes`, passed
+   **all three platforms** — `fmt`, `clippy`, and the full test suite
+   (including the real-world Ubuntu signature fixtures) all green on Linux,
+   macOS, and Windows. This is the strongest cross-platform confirmation
+   this project has had: run
+   [29728502930](https://github.com/ideotion/Easy-Keyzy/actions/runs/29728502930).
 3. **Tag `v0.1.0`** to trigger the release workflow, then **download and
    hand-test all three platform binaries** (Linux, Windows, macOS — both
    architectures on macOS) it produces. In particular, actually drop files

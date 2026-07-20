@@ -78,9 +78,9 @@ anything blocked and worked around. Newest entries at the bottom.
   compile error — root cause was a missing `.gitattributes` letting Windows'
   default `core.autocrlf` corrupt a real-world fixture's line endings,
   breaking a real PGP signature check that depends on exact bytes; fixed by
-  adding `.gitattributes`. **Still open: confirm the run on the commit that
-  added `.gitattributes` is fully green on all three platforms** — it may
-  still have been in progress when this session ended.
+  adding `.gitattributes`. **Confirmed:** the run on that commit
+  ([29728502930](https://github.com/ideotion/Easy-Keyzy/actions/runs/29728502930))
+  passed on all three platforms — `ci.yml` is fully green, no longer open.
 - release.yml remains genuinely untested — it only runs on a `v*` tag push,
   which hasn't happened yet. Tag `v0.1.0` and watch it, per
   SESSION_REPORT.md's first-five-things list.
