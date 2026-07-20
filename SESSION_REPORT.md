@@ -138,9 +138,23 @@ a human, and how:
    tampered one, and confirm the real JSON (especially
    `SignerCertificate.Subject`'s exact string format) matches what
    `parse_authenticode_json` expects.
-3. **The GUI on macOS and Windows.** Never built or run on either platform
-   this session — only Linux. CI (once pushed) will be the first real signal
-   on whether it even compiles there.
+3. **The GUI on macOS and Windows — updated, this is no longer unknown.**
+   Once pushed, CI compiled and ran the full test suite on all three
+   platforms. **`ubuntu-latest` and `macos-latest`: complete success** —
+   every unit test, both real-world-fixture integration tests, `fmt`, and
+   `clippy` passed with zero changes needed. **`windows-latest`: one real,
+   now-fixed bug**, not a compile failure — all 131 library tests passed
+   there too; only the Ubuntu-signature integration test failed, because
+   this repository had no `.gitattributes` and Windows runners' default
+   `core.autocrlf` silently rewrote the plain-text `SHA256SUMS` fixture's
+   line endings on checkout, changing the exact bytes a real PGP signature
+   was computed over. Not a bug in `pgpsig.rs` itself (Rust's file I/O
+   never does line-ending translation on any platform) — fixed with a
+   `.gitattributes` at the repo root. See DECISIONS.md's "Post-push" section
+   for the full account. This still doesn't confirm the GUI *visually*
+   renders correctly on macOS/Windows (CI only compiles and runs headless
+   library/integration tests, it can't screenshot a window) — that part of
+   this item still stands.
 4. **Batch, Compare, Publish, and Settings tabs' visuals, and the Verify
    tab's native-signature card.** A screenshot confirmed the Verify tab,
    tab bar, and dark theme render correctly on Linux (Section 2.7's
@@ -222,12 +236,15 @@ cargo clippy --all-targets -- -D warnings
    said `ideotion/EasyKeyzy` (no hyphen) — the name assumed throughout the
    build brief and this report — when the actual repository Ideotion created
    is `Easy-Keyzy` (hyphenated). Fixed in all four places before pushing.
-2. **Watch the CI workflow's first run.** It's untested beyond local
-   validation of the YAML and the exact commands it runs (which were all
-   run locally on this machine already). The Windows and macOS legs in
-   particular have never actually compiled anywhere — if either fails, it's
-   the first real signal about a platform-specific compile issue this
-   session couldn't catch.
+2. **Done.** The first CI run (on the merge commit) failed on
+   `windows-latest` only — see item 3 under "what compiles here but could
+   not be run or verified here," above, for the real bug that turned up
+   (a missing `.gitattributes`, now added) and why `ubuntu-latest` and
+   `macos-latest` succeeding on the first try is good, real news. **Confirm
+   the next push's CI run is green on all three platforms** — that's the
+   one thing this item still leaves open, since the `.gitattributes` fix
+   was pushed at the very end of this session and its own CI run may not
+   have finished before this report was last updated.
 3. **Tag `v0.1.0`** to trigger the release workflow, then **download and
    hand-test all three platform binaries** (Linux, Windows, macOS — both
    architectures on macOS) it produces. In particular, actually drop files

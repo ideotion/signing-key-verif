@@ -1,0 +1,11 @@
+# Normalize regular text files to LF everywhere, so a checkout on Windows
+# (whose git commonly defaults to autocrlf=true) never silently rewrites
+# line endings this project didn't ask for.
+* text=auto eol=lf
+
+# Real-world signature-verification fixtures must stay byte-for-byte
+# identical to the files Ubuntu actually published — a real PGP signature
+# is computed over exact bytes, so even inserting \r before each \n would
+# make genuine signatures fail to verify. Exempt this directory from any
+# line-ending handling at all, on every platform.
+tests/fixtures/** -text

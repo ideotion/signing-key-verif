@@ -69,19 +69,21 @@ anything blocked and worked around. Newest entries at the bottom.
   the Phase 4 note above about them being stubs no longer applies.
 ## Phase 6
 
-- **CI/release workflows are untested — they cannot run until the repo is
-  pushed to GitHub.** `.github/workflows/ci.yml` and `release.yml` are
-  written against current, verified Actions (`actions/checkout@v4`,
-  `dtolnay/rust-toolchain`, `Swatinem/rust-cache@v2`,
-  `actions/upload-artifact@v4`) and mirror the exact local Linux dependency
-  install command that worked on this machine, but the first real signal on
-  whether they work comes from watching the first real run after pushing
-  (see SESSION_REPORT.md's first-five-things list). In particular: the
-  Windows and macOS builds have never actually been compiled anywhere in
-  this session (this machine is Linux-only) — only their macOS/Windows
-  `codesign`/Authenticode *parsing* logic was unit-testable here (see the
-  Phase 3 entries above). If either platform fails to compile in CI, look
-  there first.
+- **CI has now actually run — updated from "untested."** Pushed later this
+  session at Ideotion's request (see DECISIONS.md's "Post-push" section).
+  `ubuntu-latest` and `macos-latest` passed completely, first try: full test
+  suite, `fmt`, `clippy`, no changes needed — real confirmation the GUI and
+  codesign module (including the new `spctl` path) genuinely build on macOS.
+  `windows-latest` failed once, but only on one integration test, not a
+  compile error — root cause was a missing `.gitattributes` letting Windows'
+  default `core.autocrlf` corrupt a real-world fixture's line endings,
+  breaking a real PGP signature check that depends on exact bytes; fixed by
+  adding `.gitattributes`. **Still open: confirm the run on the commit that
+  added `.gitattributes` is fully green on all three platforms** — it may
+  still have been in progress when this session ended.
+- release.yml remains genuinely untested — it only runs on a `v*` tag push,
+  which hasn't happened yet. Tag `v0.1.0` and watch it, per
+  SESSION_REPORT.md's first-five-things list.
 - **Only the Verify tab was screenshotted successfully in Phase 5.** A
   second attempt to click through to the Settings tab, using `xdotool` to
   simulate a click by window ID, captured an unrelated window's content

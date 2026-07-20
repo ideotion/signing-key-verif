@@ -486,6 +486,44 @@ above, since they were genuine gaps, not just polish.
   Mach-O binaries still don't; adding a second `codesign -dv` call just to
   get a name for non-`.app` binaries was judged not worth a third
   subprocess invocation for this session.
+
+## Post-push — first real CI signal, and a genuine Windows-only bug
+
+Ideotion asked, after the rest of this document was already written, to
+push this repository to GitHub. Doing so gave the first real CI signal this
+project has ever had — and it was good news with one real, fixed bug:
+
+- **Ubuntu and macOS: full success, first try.** Every unit test, both
+  integration tests against the real Ubuntu fixtures, `fmt`, and `clippy` all
+  passed on both `ubuntu-latest` and `macos-latest` without any changes.
+  This is the first actual confirmation (not just "compiles in theory") that
+  the GUI, the codesign module (including the brand-new `spctl` path), and
+  everything else genuinely builds and runs correctly on macOS.
+- **Windows: one real, Windows-specific bug**, not a compile failure — all
+  131 library tests passed there too. The failure was
+  `real_detached_signature_verifies_against_the_real_signing_key`
+  (`tests/real_world_fixtures.rs`): Ubuntu's real signature over its real
+  `SHA256SUMS` reported `Invalid` instead of `Valid`, on Windows only.
+  Root cause: no `.gitattributes` existed anywhere in this repository, and
+  `tests/fixtures/ubuntu-24.04.2/SHA256SUMS` is plain LF-terminated text —
+  exactly the case GitHub's `windows-latest` runners' default
+  `core.autocrlf=true` checkout behavior rewrites, inserting a `\r` before
+  every `\n`. That's not cosmetic: a PGP signature is computed over exact
+  bytes, so a file that's been silently CRLF-converted since it was signed
+  no longer matches what was signed — the signature-invalid result was
+  *correct* given the (corrupted) bytes actually on disk, which is exactly
+  why it was invisible to every check this session ran on Linux, where no
+  such conversion happens. This is a repository-hygiene gap, not a bug in
+  `pgpsig.rs`/`hashing.rs`/`verify.rs` themselves — Rust's own file I/O never
+  does OS-level newline translation on any platform, so the actual
+  verification code was never in question.
+  Fixed with a `.gitattributes` at the repo root: `* text=auto eol=lf` for
+  general hygiene (normalizes any future text file to LF everywhere,
+  closing off this entire bug class going forward), plus
+  `tests/fixtures/** -text` specifically, so the real-world fixtures are
+  never touched by line-ending conversion on any platform, on any git
+  operation, since their whole value is being byte-identical to what was
+  actually published and signed.
 - **`ci.yml`'s push trigger only listened for `main`.** This repository's
   branches are `master` (from `cargo init`/the default `git init` on this
   machine) and the worktree branch this session actually worked on — neither
