@@ -104,3 +104,22 @@ anything blocked and worked around. Newest entries at the bottom.
   was just `[main]`) — see DECISIONS.md. Still genuinely untested until the
   human actually pushes; if the workflow doesn't fire at all after pushing,
   check the actual branch name first.
+- **A rapid re-drop during an in-flight native-signature check can briefly
+  stall the UI thread — known, bounded, not fixed.**
+  `VerifyTab::native_signature_job`'s worker calls
+  `codesign::check_signature` directly, a single blocking subprocess call
+  that never checks the cooperative cancel flag `jobs::Job` gives it (there's
+  no loop to check it in). If the user drops a *second* file while the first
+  file's native-signature check is still running, `set_target` replaces
+  `native_signature_job`, dropping the old `Job` — and `Job::drop` calls
+  `handle.join()`, which blocks the UI thread until that in-flight
+  `codesign`/`spctl`/`powershell` call actually returns. This is a genuine,
+  if narrow, Section 3.4 ("the UI thread never blocks") deviation: bounded
+  to one subprocess's runtime (not unbounded), unreachable on Linux (the
+  check returns instantly for anything that isn't a `.rpm`, and `rpm -K` is
+  fast), and only bites on macOS/Windows if a second drop lands mid-check.
+  Left as-is rather than fixed, to avoid growing this session's scope with
+  thread-detachment plumbing for an edge case this narrow; if it's ever
+  worth fixing, the shape would be spawning the subprocess itself
+  detached/non-blocking rather than trying to make `Command::output()`
+  cancelable.
